@@ -1,0 +1,16 @@
+.env
+.env.*
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+profile/
+jobs/
+applications/
+database/
+logs/
+credentials/
+*.db
+*.sqlite
+*.pem
+*.key

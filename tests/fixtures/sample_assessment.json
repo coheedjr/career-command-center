@@ -1,0 +1,117 @@
+{
+  "job_id": "job-001",
+  "job": {
+    "source_file": "tests/fixtures/sample_job.md",
+    "title": "Senior Data Engineer",
+    "company": "DataFlow Inc."
+  },
+  "qualifications": [
+    {
+      "id": "qual-001",
+      "requirement_id": "req-001",
+      "name": "5+ years of Python programming experience",
+      "category": "mandatory",
+      "status": "MET",
+      "rationale": "Candidate has 8 years of Python programming experience across multiple roles at NovaTech Solutions and BrightPath Analytics.",
+      "sources": [
+        "profile.experiences[0].title",
+        "profile.experiences[0].achievements[0].description",
+        "profile.experiences[1].title"
+      ]
+    },
+    {
+      "id": "qual-002",
+      "requirement_id": "req-002",
+      "name": "Proven experience building ETL pipelines",
+      "category": "mandatory",
+      "status": "MET",
+      "rationale": "Candidate has designed and implemented data pipelines at NovaTech Solutions and developed ETL pipelines at BrightPath Analytics.",
+      "sources": [
+        "profile.experiences[0].responsibilities[0]",
+        "profile.experiences[1].responsibilities[0]"
+      ]
+    },
+    {
+      "id": "qual-003",
+      "requirement_id": "req-003",
+      "name": "Strong SQL skills for data analysis",
+      "category": "mandatory",
+      "status": "UNKNOWN",
+      "rationale": "Candidate lists SQL at advanced level and developed SQL data services, but no specific data analysis projects are documented.",
+      "sources": [
+        "profile.skills[2]",
+        "profile.experiences[1].responsibilities[1]"
+      ]
+    },
+    {
+      "id": "qual-004",
+      "requirement_id": "req-004",
+      "name": "Experience with cloud infrastructure",
+      "category": "mandatory",
+      "status": "MET",
+      "rationale": "Candidate led migration to cloud infrastructure at NovaTech Solutions and holds AWS and GCP certifications.",
+      "sources": [
+        "profile.experiences[0].responsibilities[1]",
+        "profile.certifications[0].name",
+        "profile.certifications[1].name"
+      ]
+    },
+    {
+      "id": "qual-005",
+      "requirement_id": "req-005",
+      "name": "Experience with big data frameworks (Spark, Hadoop)",
+      "category": "mandatory",
+      "status": "NOT_MET",
+      "rationale": "No documented experience with Spark, Hadoop, or similar big data frameworks in the candidate profile.",
+      "sources": [
+        "profile.experiences[0].responsibilities",
+        "profile.experiences[1].responsibilities",
+        "profile.skills"
+      ]
+    },
+    {
+      "id": "qual-006",
+      "requirement_id": "req-006",
+      "name": "Experience with orchestration tools (Airflow, Prefect)",
+      "category": "preferred",
+      "status": "UNKNOWN",
+      "rationale": "No evidence of Airflow or Prefect usage in the candidate profile.",
+      "sources": []
+    },
+    {
+      "id": "qual-007",
+      "requirement_id": "req-007",
+      "name": "Experience with dbt for data transformation",
+      "category": "preferred",
+      "status": "NOT_MET",
+      "rationale": "No evidence of dbt usage in the candidate profile.",
+      "sources": [
+        "profile.skills"
+      ]
+    },
+    {
+      "id": "qual-008",
+      "requirement_id": "req-008",
+      "name": "Experience with containerization (Docker, Kubernetes)",
+      "category": "preferred",
+      "status": "UNKNOWN",
+      "rationale": "No evidence of Docker or Kubernetes usage in the candidate profile.",
+      "sources": []
+    }
+  ],
+  "score": {
+    "total_weighted_score": 68.75,
+    "mandatory_weight": 2.0,
+    "preferred_weight": 1.0,
+    "confirmed_matches": 3,
+    "confirmed_gaps": 2,
+    "unknowns": 3,
+    "mandatory_confirmed_matches": 2,
+    "mandatory_confirmed_gaps": 1,
+    "mandatory_unknowns": 1,
+    "preferred_confirmed_matches": 1,
+    "preferred_confirmed_gaps": 1,
+    "preferred_unknowns": 1,
+    "eligibility": "REVIEW_REQUIRED"
+  }
+}

@@ -1,0 +1,54 @@
+
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "spark/qwen36",
+  "providers": {
+    "spark": {
+      "name": "DGX Spark",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://127.0.0.1:18111/v1"
+      },
+      "models": {
+        "qwen36": {
+          "name": "Qwen3.6 35B-A3B FP8",
+          "modelID": "qwen36",
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
+            "output": ["text"]
+          },
+          "limit": {
+            "context": 131072,
+            "output": 8192
+          }
+        }
+      }
+    }
+  },
+  "policies": [
+    {
+      "action": "provider.use",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "spark",
+      "effect": "allow"
+    }
+  ],
+  "permissions": [
+    {
+      "action": "shell",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "edit",
+      "resource": "*",
+      "effect": "ask"
+    }
+  ]
+}
+

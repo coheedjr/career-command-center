@@ -1,0 +1,129 @@
+contact:
+  name: "Alex Chen"
+  email: "alex.chen@test-domain.example"
+  phone: "+1-555-0100"
+  linkedin: null
+  portfolio: null
+experiences:
+  - id: "exp-001"
+    company: "NovaTech Solutions"
+    title: "Senior Software Engineer"
+    start_date: "2021-03"
+    end_date: null
+    responsibilities:
+      - "Designed and implemented data pipelines"
+      - "Led migration to cloud infrastructure"
+      - "Built RESTful APIs for internal services"
+    achievements:
+      - id: "ach-001"
+        description: "Reduced data processing latency by 40%"
+        evidence:
+          - "exp-001.responsibilities[0]"
+          - "exp-001.responsibilities[2]"
+        verification_status: "verified"
+      - id: "ach-002"
+        description: "Mentored team of 4 junior engineers"
+        evidence:
+          - "exp-001.responsibilities[1]"
+        verification_status: "self_reported"
+      - id: "ach-003"
+        description: "Reduced infrastructure costs by 25% through optimisation"
+        evidence:
+          - "exp-001.responsibilities[1]"
+        verification_status: "verified"
+    leadership_scope:
+      - "Mentored team of 4 junior engineers"
+    financial_responsibility: null
+    verification_status: "verified"
+  - id: "exp-002"
+    company: "BrightPath Analytics"
+    title: "Software Engineer"
+    start_date: "2018-06"
+    end_date: "2021-02"
+    responsibilities:
+      - "Developed ETL pipelines for customer analytics"
+      - "Maintained Python and SQL data services"
+    achievements:
+      - id: "ach-004"
+        description: "Automated monthly reporting, saving 12 engineer-hours per month"
+        evidence:
+          - "exp-002.responsibilities[0]"
+        verification_status: "self_reported"
+    leadership_scope: []
+    financial_responsibility: null
+    verification_status: "self_reported"
+education:
+  - id: "edu-001"
+    institution: "Georgia Institute of Technology"
+    degree: "Master of Science"
+    field_of_study: "Computer Science"
+    graduation_date: "2018-05"
+    verification_status: "verified"
+  - id: "edu-002"
+    institution: "University of California, Berkeley"
+    degree: "Bachelor of Science"
+    field_of_study: "Computer Science"
+    graduation_date: "2016-05"
+    verification_status: "verified"
+skills:
+  - id: "skill-001"
+    name: "Python"
+    level: "expert"
+    evidence:
+      - "exp-001.title"
+      - "exp-001.achievements[0].description"
+      - "exp-002.title"
+    verification_status: "verified"
+  - id: "skill-002"
+    name: "Data Engineering"
+    level: "advanced"
+    evidence:
+      - "exp-001.responsibilities[0]"
+      - "exp-002.responsibilities[0]"
+    verification_status: "verified"
+  - id: "skill-003"
+    name: "SQL"
+    level: "advanced"
+    evidence:
+      - "exp-002.responsibilities[1]"
+    verification_status: "self_reported"
+  - id: "skill-004"
+    name: "Cloud Infrastructure"
+    level: "intermediate"
+    evidence:
+      - "exp-001.responsibilities[1]"
+    verification_status: "verified"
+  - id: "skill-005"
+    name: "Machine Learning"
+    level: "intermediate"
+    evidence: []
+    verification_status: "self_reported"
+certifications:
+  - id: "cert-001"
+    name: "AWS Certified Solutions Architect — Associate"
+    issuing_body: "Amazon Web Services"
+    issue_date: "2020-06"
+    expiry_date: null
+    credential_id: null
+    evidence:
+      - "cert-001.name"
+    verification_status: "verified"
+  - id: "cert-002"
+    name: "Google Cloud Professional Data Engineer"
+    issuing_body: "Google Cloud"
+    issue_date: "2021-03"
+    expiry_date: "2025-03"
+    credential_id: null
+    evidence:
+      - "cert-002.name"
+    verification_status: "verified"
+confirmed_gaps: []
+preferences:
+  min_salary: 130000
+  target_max_salary: 180000
+  preferred_locations:
+    - "Remote"
+    - "San Francisco, CA"
+    - "Seattle, WA"
+  remote_allowed: true
+  visa_sponsorship: false
