@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
 import yaml
+
+# Skip live inference tests by default
+os.environ.setdefault("CCC_SKIP_LIVE_TESTS", "1")
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 

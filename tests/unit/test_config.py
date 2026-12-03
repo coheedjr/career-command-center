@@ -46,7 +46,7 @@ class TestSettingsFromEnv:
 
         s = Settings.from_env()
         assert s.inference_base_url == "http://127.0.0.1:18111/v1"
-        assert s.inference_timeout == 60
+        assert s.inference_timeout == 120
         assert s.mandatory_weight == 2.0
         assert s.preferred_weight == 1.0
         assert s.max_retry_attempts == 1

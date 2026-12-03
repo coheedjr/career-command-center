@@ -11,13 +11,9 @@
       "requirement_id": "req-001",
       "name": "5+ years of Python programming experience",
       "category": "mandatory",
-      "status": "MET",
-      "rationale": "Candidate has 8 years of Python programming experience across multiple roles at NovaTech Solutions and BrightPath Analytics.",
-      "sources": [
-        "profile.experiences[0].title",
-        "profile.experiences[0].achievements[0].description",
-        "profile.experiences[1].title"
-      ]
+      "status": "UNKNOWN",
+      "rationale": "Candidate has expert-level Python skills but only 2.5 years of documented Python experience (BrightPath 2018-2021); current role at NovaTech does not explicitly establish Python usage.",
+      "sources": []
     },
     {
       "id": "qual-002",
@@ -36,8 +32,8 @@
       "requirement_id": "req-003",
       "name": "Strong SQL skills for data analysis",
       "category": "mandatory",
-      "status": "UNKNOWN",
-      "rationale": "Candidate lists SQL at advanced level and developed SQL data services, but no specific data analysis projects are documented.",
+      "status": "MET",
+      "rationale": "Candidate lists SQL at advanced level and has experience maintaining SQL data services.",
       "sources": [
         "profile.skills[2]",
         "profile.experiences[1].responsibilities[1]"
@@ -61,13 +57,9 @@
       "requirement_id": "req-005",
       "name": "Experience with big data frameworks (Spark, Hadoop)",
       "category": "mandatory",
-      "status": "NOT_MET",
-      "rationale": "No documented experience with Spark, Hadoop, or similar big data frameworks in the candidate profile.",
-      "sources": [
-        "profile.experiences[0].responsibilities",
-        "profile.experiences[1].responsibilities",
-        "profile.skills"
-      ]
+      "status": "UNKNOWN",
+      "rationale": "No specific big data framework evidence in the candidate profile.",
+      "sources": []
     },
     {
       "id": "qual-006",
@@ -83,11 +75,9 @@
       "requirement_id": "req-007",
       "name": "Experience with dbt for data transformation",
       "category": "preferred",
-      "status": "NOT_MET",
+      "status": "UNKNOWN",
       "rationale": "No evidence of dbt usage in the candidate profile.",
-      "sources": [
-        "profile.skills"
-      ]
+      "sources": []
     },
     {
       "id": "qual-008",
@@ -100,18 +90,18 @@
     }
   ],
   "score": {
-    "total_weighted_score": 68.75,
+    "total_weighted_score": 42.86,
     "mandatory_weight": 2.0,
     "preferred_weight": 1.0,
     "confirmed_matches": 3,
-    "confirmed_gaps": 2,
-    "unknowns": 3,
-    "mandatory_confirmed_matches": 2,
-    "mandatory_confirmed_gaps": 1,
-    "mandatory_unknowns": 1,
-    "preferred_confirmed_matches": 1,
-    "preferred_confirmed_gaps": 1,
-    "preferred_unknowns": 1,
+    "confirmed_gaps": 0,
+    "unknowns": 6,
+    "mandatory_confirmed_matches": 3,
+    "mandatory_confirmed_gaps": 0,
+    "mandatory_unknowns": 2,
+    "preferred_confirmed_matches": 0,
+    "preferred_confirmed_gaps": 0,
+    "preferred_unknowns": 4,
     "eligibility": "REVIEW_REQUIRED"
   }
 }

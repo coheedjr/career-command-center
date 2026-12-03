@@ -1,66 +1,106 @@
 # Roadmap
 
-## Phase 1 — MVP (Current)
+## Phase 1 — Foundation
 
-**Goal:** Evaluate a job description against a candidate profile and produce a report.
+**Goal:** Core assessment engine with four-dimensional opportunity evaluation, persistent storage, and actual career knowledge base.
 
 | Milestone | Deliverable | Status |
 |---|---|---|
-| 1.1 | Project scaffold, Pydantic schemas, config | Planned |
-| 1.2 | Inference client and prompt templates | Planned |
-| 1.3 | Qualification extraction (AI) + deterministic scoring | Planned |
-| 1.4 | Gap analysis and recommendation engine | Planned |
-| 1.5 | Markdown report writer | Planned |
-| 1.6 | CLI entry point tying the pipeline together | Planned |
-| 1.7 | Test suite (unit + integration) | Planned |
-| 1.8 | Acceptance criteria validation | Planned |
+| 1.0 | Local AI infrastructure (inference client, prompt templates) | ✅ Complete |
+| 1.1 | Schemas and foundational models (Pydantic, config) | ✅ Complete |
+| 1.2 | Existing evaluation pipeline | Functional baseline pending integrity verification |
+| 1.3 | Revised opportunity decision engine (four dimensions, candidacy bands) | ⏳ Pending — V2.0 design approved, not yet implemented |
+| 1.4 | Actual career knowledge base (real profile schema and loading) | ⏳ Pending |
+| 1.5 | Persistent operational storage (SQLite for opportunities and applications) | ⏳ Pending |
 
-**Exit criteria:** All acceptance criteria in `docs/PRD.md` pass.
+**Exit criteria:** All four assessment dimensions produce correct results for manual jobs; real candidate profile loads and persists.
 
-## Phase 2 — Application Tracking
+## Phase 2 — Application Preparation
 
-**Goal:** Track submitted applications and recruitment correspondence.
+**Goal:** Generate tailored application materials and assemble complete application packages.
 
 | Milestone | Deliverable |
 |---|---|
-| 2.1 | SQLite database schema for applications |
-| 2.2 | Application CRUD operations |
-| 2.3 | Gmail integration (read-only) for tracking correspondence |
-| 2.4 | Application status pipeline (applied → interview → offer) |
-| 2.5 | Resume and cover letter generation with human approval gate |
+| 2.1 | Tailored résumé generation (per opportunity) |
+| 2.2 | Cover letter generation (conditional) |
+| 2.3 | Screening question response generation |
+| 2.4 | Application-ready document export |
+| 2.5 | Complete application packages (resume + cover letter + supporting docs) |
 
-## Phase 3 — Job Discovery
+**Exit criteria:** User can produce a complete, truthful, tailored application package from a single job description and candidate profile.
 
-**Goal:** Automatically discover and ingest new job postings.
+## Phase 3 — Automated Job Discovery
 
-| Milestone | Deliverable |
-|---|---|
-| 3.1 | Web scraper for targeted job boards |
-| 3.2 | RSS feed ingestion |
-| 3.3 | Deduplication against existing job database |
-| 3.4 | Semantic job matching using Qdrant (vector similarity) |
-| 3.5 | Notification system (email or terminal notification) |
-
-## Phase 4 — Dashboard & Automation
-
-**Goal:** Provide a visual interface and workflow automation.
+**Goal:** Discover jobs automatically, deduplicate, and batch-screen.
 
 | Milestone | Deliverable |
 |---|---|
-| 4.1 | Streamlit dashboard for job portfolio overview |
-| 4.2 | n8n workflow integrations |
-| 4.3 | Automated report scheduling |
-| 4.4 | Multi-profile support (household) |
+| 3.1 | Job source adapters (extensible interface) |
+| 3.2 | Initial permitted automated discovery source |
+| 3.3 | Role family and location searches (Tacoma area, remote) |
+| 3.4 | Deduplication across sources |
+| 3.5 | Batch screening against opportunity criteria |
+| 3.6 | Recurring discovery (scheduled runs) |
 
-## Model Benchmarking
+**Exit criteria:** System automatically discovers jobs, deduplicates them, and surfaces viable opportunities in the review queue.
 
-Model capability is tracked in `benchmarks/`. The strategy is:
+## Phase 4 — Application Management
 
-| Benchmark | Purpose | Frequency |
-|---|---|---|
-| JSON reliability | % of responses matching the Pydantic schema on first attempt | Weekly |
-| Qualification accuracy | Accuracy of MET / NOT_MET / UNKNOWN classification against manually graded samples | Monthly |
-| Report quality | Human assessment of report usefulness and completeness | Monthly |
-| Extraction fidelity | How many job requirements are captured vs. missed | Monthly |
+**Goal:** Manage the application workflow from review through submission.
 
-Benchmark results inform prompt iteration and, optionally, model selection.
+| Milestone | Deliverable |
+|---|---|
+| 4.1 | Opportunity queue interface (CLI) |
+| 4.2 | Batch review and approval |
+| 4.3 | Application status tracking and outcome recording |
+| 4.4 | Submission assistance (document download, form data export) |
+| 4.5 | Gmail integration (read-only, for tracking correspondence) |
+| 4.6 | Centralized Spark deployment |
+
+**Exit criteria:** User can review, approve, track, and manage applications end-to-end from the CLI.
+
+## Phase 5 — Optimization
+
+**Goal:** Improve conversion rates, throughput, and automation.
+
+| Milestone | Deliverable |
+|---|---|
+| 5.1 | Conversion analytics (application → interview → offer) |
+| 5.2 | Role-family performance tracking |
+| 5.3 | Candidacy prioritization improvements |
+| 5.4 | Model benchmarking |
+| 5.5 | Inference throughput optimization |
+| 5.6 | Expanded submission automation (with human approval) |
+
+**Exit criteria:** Measurable improvement in interviews per hour of user effort and offer conversion rates.
+
+---
+
+## Deferred Features
+
+The following are explicitly deferred and excluded from the current roadmap:
+
+- Comprehensive model benchmarking (moved to Phase 5.4)
+- Precise candidate ranking
+- Exhaustive experience-duration engine
+- Fully autonomous application submission
+- Multi-user architecture
+- Advanced analytics dashboards
+- Mobile applications
+- Autonomous recruiter communications
+- Vector databases (Qdrant)
+- Semantic search via embedding similarity
+- Dashboard or web UI
+- n8n workflow integrations
+
+---
+
+## Historical Roadmap (V1.0 — Superseded)
+
+The V1.0 roadmap is superseded by this V2.0 roadmap. Retained for reference:
+
+- **V1 Phase 1:** Focused on a two-stage pipeline producing a single alignment score and Markdown report. V2 replaces this with the four-dimensional assessment model.
+- **V1 Phase 2 (Application Tracking):** Merged with Phase 2 (Application Preparation) in V2.0 to keep preparation and tracking together.
+- **V1 Phase 3 (Job Discovery):** Included web scraping and Qdrant semantic search. V2.0 replaces these with extensible adapters and structured + semantic hybrid approaches.
+- **V1 Phase 4 (Dashboard & Automation):** Removed. No web UI or n8n integration is planned for MVP.
+- **V1 Benchmarking:** Moved to Phase 5 in V2.0; no longer a Phase 4 priority.

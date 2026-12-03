@@ -11,15 +11,19 @@ tests/
 ├── __init__.py
 ├── conftest.py            # Shared fixtures (mock API, sample data)
 ├── unit/                  # Pure logic, no network
-│   ├── test_score.py      # Alignment score calculation
+│   ├── test_score.py      # Alignment score calculation (advisory)
+│   ├── test_eligibility.py # Hard-constraint and mandatory qualification gates
+│   ├── test_candidacy.py  # Candidacy band assignment
 │   ├── test_validation.py # Pydantic schema validation
 │   └── test_gaps.py       # Gap analysis logic
 ├── integration/           # Multi-module, mocked I/O
 │   ├── test_pipeline.py   # Full pipeline with mocked API response
+│   ├── test_opportunity.py # Four-dimensional assessment integration
 │   └── test_report.py     # Report generation from mock assessment
 ├── models/                # Schema-specific tests
 │   ├── test_profile.py    # CandidateProfile parsing
-│   └── test_assessment.py # QualificationAssessment constraints
+│   ├── test_assessment.py # QualificationAssessment constraints
+│   └── test_opportunity.py # Opportunity status dimensions
 └── fixtures/              # Sample files for tests
     ├── sample_profile.yaml
     ├── sample_job.md
@@ -52,15 +56,27 @@ Tests verify that Pydantic schemas enforce all business rules.
 | Invalid status | `status: "GOOD"` | Raises `ValidationError` |
 | Empty sources | `MET` with no `sources` | Raises `ValidationError` |
 | Extra fields | Additional unknown keys | Raises `ValidationError` (extra: forbid) |
-| Unknown mandatory | Status UNKNOWN, category mandatory | Sets `requires_manual_review: true` |
-| Not-met mandatory | Status NOT_MET, category mandatory | Sets `eligible: false` |
-| All met | All qualifications MET | Score = 100%, `eligible: true` |
+| Unknown mandatory | Status UNKNOWN, category mandatory | Sets `eligibility: "REVIEW_REQUIRED"` |
+| Not-met mandatory | Status NOT_MET, category mandatory | Sets `eligibility: "INELIGIBLE"` |
+| All met | All qualifications MET | Score computed correctly, `eligibility: "ELIGIBLE"` |
 
-### 3.2 Score Calculation (`test_score.py`)
+### 3.2 Eligibility and Hard Constraints (`test_eligibility.py`)
+
+Tests verify the four-dimensional assessment gates.
+
+| Test Case | Input | Expected |
+|---|---|---|
+| Comp below minimum | $150K annual | `hard_constraint_status: "fail"` |
+| Comp in preferred range | $190K annual | Positive signal in candidacy band |
+| Undisclosed compensation | Compensation null | `hard_constraint_status: "unknown"`, not excluded |
+| Mandatory NOT_MET | 1 mandatory NOT_MET | `eligibility: "INELIGIBLE"` |
+| Mandatory UNKNOWN | 1 mandatory UNKNOWN, rest MET | `eligibility: "REVIEW_REQUIRED"` |
+| All mandatory MET | All mandatory MET, unknowns in preferred | `eligibility: "ELIGIBLE"` |
+
+### 3.3 Score Calculation (`test_score.py`)
 
 Tests verify that alignment scores are computed correctly from known inputs.
-The scoring formula uses configurable weights: `mandatory_weight` (default 2.0) and `preferred_weight` (default 1.0).
-Score = `(confirmed_matches * weight) / total_weight * 100.0`.
+Scores are **advisory only** and must not independently determine eligibility.
 
 | Test Case | Input | Expected |
 |---|---|---|
@@ -68,9 +84,22 @@ Score = `(confirmed_matches * weight) / total_weight * 100.0`.
 | All not met | 0 MET, 5 NOT_MET, 0 UNKNOWN | Score = 0% |
 | Mixed | 3 MET, 1 NOT_MET, 1 UNKNOWN | Score = (3/5) * 100 = 60% |
 | Mandatory weight | 1 of 2 mandatory NOT_MET | Score penalised proportionally |
-| Empty list | 0 qualifications | Score = 0%, no crash |
+| Empty list | 0 qualifications | Score = `None` (undefined) |
+| Score ≠ eligibility | High score but mandatory NOT_MET | Eligibility = `INELIGIBLE` |
 
-### 3.2 Validation (`test_validation.py`)
+### 3.4 Candidacy Band Assignment (`test_candidacy.py`)
+
+Tests verify broad band classification.
+
+| Test Case | Input | Expected |
+|---|---|---|
+| Strong | All mandatory MET, most preferred MET, preferred comp | Band = `strong` |
+| Competitive | All mandatory MET, some preferred gaps | Band = `competitive` |
+| Stretch | All mandatory MET, few preferred gaps, strong comp | Band = `stretch` |
+| Low relevance | Mandatory NOT_MET present | Band = `low_relevance` (ineligible) |
+| Review queue | Mandatory UNKNOWN, rest MET | Band assigned but in review queue |
+
+### 3.5 Validation (`test_validation.py`)
 
 | Test Case | Input | Expected |
 |---|---|---|
@@ -80,7 +109,7 @@ Score = `(confirmed_matches * weight) / total_weight * 100.0`.
 | Empty sources | `MET` with no `sources` | Raises `ValidationError` |
 | Extra fields | Additional unknown keys | Raises `ValidationError` (extra: forbid) |
 
-### 3.3 Gap Analysis (`test_gaps.py`)
+### 3.6 Gap Analysis (`test_gaps.py`)
 
 | Test Case | Input | Expected |
 |---|---|---|
@@ -101,13 +130,23 @@ All integration tests use a mocked LLM client (no real API calls).
 | Invalid JSON from API | Mock returns non-JSON → retry, then fail with clear message |
 | Partial validation failure | Mock returns 8 of 10 qualifications valid → process 8, log 2 failures |
 
-### 4.2 Report Generation (`test_report.py`)
+### 4.2 Four-Dimensional Assessment (`test_opportunity.py`)
 
 | Test | Description |
 |---|---|
-| Report contains all sections | Score, qualifications, gaps, recommendations present |
-| Salary filter applied | Job below min_salary → compensation_fit = False |
-| Location filter applied | Job location not in preferred → location_fit = False |
+| Comp rejection | Job at $150K → hard constraint fail, not excluded by score |
+| Undisclosed comp | No compensation → UNKNOWN status, opportunity retained |
+| Mandatory UNKNOWN | One mandatory UNKNOWN → review queue, not auto-rejected |
+| Stretch inclusion | All mandatory MET, low preferred → Stretch band, eligible |
+| Relocation review | Non-Tacoma location, no remote → requires human review |
+
+### 4.3 Report Generation (`test_report.py`)
+
+| Test | Description |
+|---|---|
+| Report contains all sections | Score, qualifications, gaps, recommendations, candidacy band present |
+| Salary filter applied | Job below min_salary → compensation_fit = MISMATCH |
+| Location filter applied | Job location not in preferred → location_fit = PARTIAL_MATCH or MISMATCH |
 
 ## 5. Fixture Data
 
@@ -141,11 +180,14 @@ skills:
   - name: "Machine Learning"
     level: "intermediate"
 preferences:
-  min_salary: 130000
+  min_salary: 165000
+  preferred_min_salary: 185000
+  preferred_max_salary: 200000
   preferred_locations:
     - "Remote"
-    - "San Francisco, CA"
+    - "Tacoma, WA"
     - "Seattle, WA"
+  remote_allowed: true
 ```
 
 ### 5.2 Sample Job (`sample_job.md`)
@@ -192,7 +234,9 @@ preferences:
     {"id": "qual-007", "name": "dbt experience", "category": "preferred", "status": "NOT_MET", "rationale": "No evidence of dbt usage in profile.", "sources": []},
     {"id": "qual-008", "name": "Containerization", "category": "preferred", "status": "UNKNOWN", "rationale": "No evidence of Docker or Kubernetes usage in profile.", "sources": []}
   ],
-  "score": {
+  "hard_constraint_status": "unknown",
+  "eligibility": "REVIEW_REQUIRED",
+  "alignment_score": {
     "total_weighted_score": 68.75,
     "mandatory_weight": 2.0,
     "preferred_weight": 1.0,
@@ -202,16 +246,12 @@ preferences:
     "mandatory_confirmed_matches": 2,
     "mandatory_confirmed_gaps": 1,
     "mandatory_unknowns": 1,
-    "mandatory_met": 3,
-    "mandatory_total": 5,
     "preferred_confirmed_matches": 1,
     "preferred_confirmed_gaps": 1,
     "preferred_unknowns": 1,
-    "preferred_met": 3,
-    "preferred_total": 4,
-    "eligible": false,
-    "requires_manual_review": true
-  }
+    "eligibility": "REVIEW_REQUIRED"
+  },
+  "candidacy_band": "stretch"
 }
 ```
 
@@ -227,6 +267,8 @@ preferences:
 | Security scan | git-ignore check | No PII or secrets committed |
 | Fixture validation | pytest synthetic-data check | All fixtures use synthetic data only |
 | JSON validity | Benchmarks | ≥ 60% first-attempt JSON match |
+
+**Note:** Passing test counts and precise synthetic assessment scores are software quality indicators, not primary product success metrics. Product success is measured by viable opportunities discovered, applications prepared, interview conversion rates, and offers received.
 
 ## 7. Benchmarking the LLM
 

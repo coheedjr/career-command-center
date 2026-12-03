@@ -3,6 +3,7 @@
 Implements:
   CA-06: Structured compensation model with validated fields
   CA-07: Requirement IDs, source excerpts, and traceability
+  M1.2: Work arrangement field
 """
 
 from __future__ import annotations
@@ -20,6 +21,8 @@ class JobRequirement(StrictModel):
     Implements CA-07: stable requirement_id, source_excerpt for traceability.
     """
 
+    model_config = StrictModel.model_config
+
     id: str = Field(..., min_length=1, description="Stable identifier (e.g. 'req-001')")
     category: Literal["mandatory", "preferred"]
     name: str = Field(..., min_length=1)
@@ -35,6 +38,8 @@ class Compensation(StrictModel):
 
     Implements CA-06: replaces untyped dict with validated structured model.
     """
+
+    model_config = StrictModel.model_config
 
     currency: str = Field(default="USD", min_length=2)
     pay_period: Literal["yearly", "monthly", "hourly"] = "yearly"
@@ -71,11 +76,22 @@ class JobDescription(StrictModel):
 
     Implements CA-06: structured compensation instead of untyped dict.
     Implements CA-07: requirements with stable IDs.
+    Implements M1.2: work_arrangement field.
     """
 
-    source_file: str = Field(..., min_length=1)
+    model_config = StrictModel.model_config
+
+    source_file: str = Field(..., min_length=1, description="Path to the source file")
+    source_text: str = Field(
+        default="",
+        description="Raw text contents of the source file, separated from provenance",
+    )
     title: str = Field(..., min_length=1)
     company: str = Field(..., min_length=1)
     location: str | None = Field(default=None)
+    work_arrangement: str | None = Field(
+        default=None,
+        description="e.g. Remote, Hybrid, On-site",
+    )
     compensation: Compensation | None = Field(default=None)
     requirements: list[JobRequirement] = Field(default_factory=list)

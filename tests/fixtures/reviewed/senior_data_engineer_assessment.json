@@ -1,0 +1,193 @@
+{
+  "report_type": "job_assessment",
+  "job": {
+    "title": "Senior Data Engineer",
+    "company": "DataFlow Inc.",
+    "location": "Remote (US)",
+    "work_arrangement": "Remote"
+  },
+  "requirements": [
+    {
+      "id": "req-001",
+      "category": "mandatory",
+      "name": "Python Programming Experience",
+      "description": "5+ years of Python programming experience"
+    },
+    {
+      "id": "req-002",
+      "category": "mandatory",
+      "name": "ETL Pipeline Development",
+      "description": "Proven experience building ETL pipelines"
+    },
+    {
+      "id": "req-003",
+      "category": "mandatory",
+      "name": "SQL Skills",
+      "description": "Strong SQL skills for data analysis"
+    },
+    {
+      "id": "req-004",
+      "category": "mandatory",
+      "name": "Cloud Infrastructure Experience",
+      "description": "Experience with cloud infrastructure (AWS, GCP, or Azure)"
+    },
+    {
+      "id": "req-005",
+      "category": "mandatory",
+      "name": "Big Data Frameworks",
+      "description": "Experience with big data frameworks (Spark, Hadoop)"
+    },
+    {
+      "id": "req-006",
+      "category": "preferred",
+      "name": "Orchestration Tools",
+      "description": "Experience with orchestration tools (Airflow, Prefect)"
+    },
+    {
+      "id": "req-007",
+      "category": "preferred",
+      "name": "dbt for Data Transformation",
+      "description": "Experience with dbt for data transformation"
+    },
+    {
+      "id": "req-008",
+      "category": "preferred",
+      "name": "Containerization",
+      "description": "Experience with containerization (Docker, Kubernetes)"
+    }
+  ],
+  "qualifications": [
+    {
+      "id": "qual-001",
+      "requirement_id": "req-001",
+      "name": "Python Programming Experience",
+      "category": "mandatory",
+      "status": "UNKNOWN",
+      "rationale": "The candidate has expert-level Python skills but only 2.75 years of documented Python experience (BrightPath 2018-06 to 2021-02). The expert skill level does not independently prove 5+ years of professional Python experience.",
+      "sources": []
+    },
+    {
+      "id": "qual-002",
+      "requirement_id": "req-002",
+      "name": "ETL Pipeline Development",
+      "category": "mandatory",
+      "status": "MET",
+      "rationale": "Candidate explicitly states 'Developed ETL pipelines' at BrightPath Analytics.",
+      "sources": [
+        "exp-002.responsibilities[0]"
+      ]
+    },
+    {
+      "id": "qual-003",
+      "requirement_id": "req-003",
+      "name": "SQL Skills",
+      "category": "mandatory",
+      "status": "MET",
+      "rationale": "Candidate lists SQL at advanced proficiency and has maintained Python and SQL data services.",
+      "sources": [
+        "skill-003",
+        "exp-002.responsibilities[1]"
+      ]
+    },
+    {
+      "id": "qual-004",
+      "requirement_id": "req-004",
+      "name": "Cloud Infrastructure Experience",
+      "category": "mandatory",
+      "status": "MET",
+      "rationale": "Candidate led migration to cloud infrastructure and holds AWS and GCP certifications.",
+      "sources": [
+        "exp-001.responsibilities[1]",
+        "cert-001",
+        "cert-002"
+      ]
+    },
+    {
+      "id": "qual-005",
+      "requirement_id": "req-005",
+      "name": "Big Data Frameworks",
+      "category": "mandatory",
+      "status": "UNKNOWN",
+      "rationale": "No specific big data framework (Spark, Hadoop) evidence in the candidate profile.",
+      "sources": []
+    },
+    {
+      "id": "qual-006",
+      "requirement_id": "req-006",
+      "name": "Orchestration Tools",
+      "category": "preferred",
+      "status": "UNKNOWN",
+      "rationale": "No evidence of Airflow, Prefect, or similar orchestration tools in the profile.",
+      "sources": []
+    },
+    {
+      "id": "qual-007",
+      "requirement_id": "req-007",
+      "name": "dbt for Data Transformation",
+      "category": "preferred",
+      "status": "UNKNOWN",
+      "rationale": "No evidence of dbt usage in the candidate profile.",
+      "sources": []
+    },
+    {
+      "id": "qual-008",
+      "requirement_id": "req-008",
+      "name": "Containerization",
+      "category": "preferred",
+      "status": "UNKNOWN",
+      "rationale": "No evidence of Docker or Kubernetes usage in the profile.",
+      "sources": []
+    }
+  ],
+  "scores": {
+    "confirmed_alignment": 42.86,
+    "potential_alignment": 100.0,
+    "eligibility": "REVIEW_REQUIRED"
+  },
+  "compensation": {
+    "fit": "MATCH",
+    "details": [
+      "Job compensation: USD yearly",
+      "  Minimum: 140,000",
+      "  Maximum: 170,000",
+      "Job minimum (140,000) meets or exceeds candidate minimum (130,000); entire range is acceptable"
+    ]
+  },
+  "location": {
+    "fit": "MATCH",
+    "details": [
+      "Remote position; location flexibility applies"
+    ]
+  },
+  "missing_information": [
+    {
+      "category": "Unknown mandatory qualification",
+      "description": "Cannot confirm: 5+ years of Python programming experience. The candidate has expert-level Python skills but only 2.75 years of documented Python experience.",
+      "relevance": "Mandatory qualification — affects eligibility"
+    },
+    {
+      "category": "Unknown mandatory qualification",
+      "description": "Cannot confirm: Big Data Frameworks. No specific big data framework evidence in the candidate profile.",
+      "relevance": "Mandatory qualification — affects eligibility"
+    },
+    {
+      "category": "Unknown preferred qualification",
+      "description": "Cannot confirm: Orchestration Tools",
+      "relevance": "Preferred qualification — affects potential alignment"
+    },
+    {
+      "category": "Unknown preferred qualification",
+      "description": "Cannot confirm: dbt for Data Transformation",
+      "relevance": "Preferred qualification — affects potential alignment"
+    },
+    {
+      "category": "Unknown preferred qualification",
+      "description": "Cannot confirm: Containerization",
+      "relevance": "Preferred qualification — affects potential alignment"
+    }
+  ],
+  "recommendations": [
+    "Clarify 5 unknown qualification(s) to improve assessment accuracy.",
+    "Job compensation meets your minimum requirements."
+  ]
+}

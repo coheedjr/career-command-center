@@ -97,7 +97,7 @@ class Settings:
                 f"are permitted to prevent accidental cloud inference."
             )
 
-        raw_timeout = os.environ.get("CCC_INFERENCE_TIMEOUT", "60")
+        raw_timeout = os.environ.get("CCC_INFERENCE_TIMEOUT", "120")
         raw_model = os.environ.get("CCC_INFERENCE_MODEL", "qwen36")
         raw_mandatory_weight = os.environ.get("CCC_MANDATORY_WEIGHT", "2.0")
         raw_preferred_weight = os.environ.get("CCC_PREFERRED_WEIGHT", "1.0")

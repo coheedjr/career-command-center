@@ -3,56 +3,27 @@
 ## 1. Overview
 
 Career Command Center is a modular Python application with a clear separation between
-deterministic logic, LLM interaction, and data storage.
+deterministic logic, LLM interaction, data storage, and a four-dimensional opportunity assessment model.
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                        CLI Entry Point                           │
-│                        (src/main.py)                             │
-├──────────┬──────────┬───────────┬───────────┬──────────────────┤
-│ Config   │ Models   │ Inference │ Evaluation│ Reporting         │
-│ (src/    │ (src/    │ (src/     │ (src/     │ (src/reporting/   │
-│  config.  │ models/) │ inference/)│ eval/)   │                  │
-│ py)      │          │           │           │                   │
-├──────────┴──────────┴───────────┴───────────┴──────────────────┤
-│                     SQLite Database                             │
-│                   (database/, gitignored)                       │
-├─────────────────────────────────────────────────────────────────┤
-│               Local Files (gitignored)                          │
-│  profile/ │ jobs/ │ applications/ │ templates/                  │
-└─────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                           CLI Entry Point                                    │
+│                           (src/main.py)                                      │
+├──────────┬──────────┬───────────┬──────────────────┬───────────────────────┤
+│ Config   │ Models   │ Inference │ Opportunity      │ Application           │
+│ (src/    │ (src/    │ (src/     │ Assessment       │ Workflow              │
+│  config.  │ models/) │ inference/)│ (src/eval/)     │ (src/applications/)   │
+│ py)      │          │           │                  │                       │
+├──────────┴──────────┴───────────┴──────────────────┴───────────────────────┤
+│                        SQLite Database                                      │
+│                      (database/, gitignored)                                │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                   Local Files (gitignored)                                  │
+│  profile/ │ jobs/ │ applications/ │ templates/                              │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ## 2. Module Structure
-
-```
-src/
-├── __init__.py
-├── main.py              # CLI entry point, argument parsing, orchestration
-└── config.py            # Settings, provider resolution, environment defaults
-├── models/              # Pydantic data schemas
-│   ├── __init__.py
-│   ├── profile.py       # CandidateProfile, Experience, Education, Skill, Preference
-│   ├── job.py           # JobDescription, Requirement, Qualification
-│   ├── assessment.py    # QualificationAssessment, JobAssessment, AlignmentScore
-│   └── report.py        # ReportSection, Recommendation, GeneratedAsset
-├── inference/           # Two-stage LLM abstraction layer
-│   ├── __init__.py
-│   ├── client.py        # HTTP client wrapper (OpenAI-compatible API)
-│   ├── prompts.py       # Prompt templates for extraction and matching
-│   └── validation.py    # Response parsing, schema validation, retry logic
-├── evaluation/          # Qualification matching and scoring
-│   ├── __init__.py
-│   ├── extract.py       # Hybrid extraction: structure parsing + AI semantics
-│   ├── match.py         # Stage 2: AI-assisted qualification matching
-│   ├── score.py         # Deterministic weighted alignment score calculation
-│   └── gaps.py          # Gap analysis and recommendation generation
-└── reporting/           # Report and asset generation
-    ├── __init__.py
-    ├── markdown.py      # Markdown report writer
-    ├── resume.py        # Tailored resume generator
-    └── cover_letter.py  # Cover letter generator
-```
 
 ```
 src/
@@ -62,20 +33,30 @@ src/
 ├── models/              # Pydantic data schemas
 │   ├── __init__.py
 │   ├── profile.py       # CandidateProfile, Experience, Education, Skill, Preference
-│   ├── job.py           # JobDescription, Requirement, Qualification
-│   ├── assessment.py    # QualificationAssessment, JobAssessment, AlignmentScore
+│   ├── job.py           # JobDescription, Requirement, Qualification, Compensation
+│   ├── assessment.py    # QualificationAssessment, Opportunity, CandidacyBand
+│   ├── opportunity.py   # Opportunity record with status dimensions
+│   ├── application.py   # Application state, assets, approval
 │   └── report.py        # ReportSection, Recommendation, GeneratedAsset
 ├── inference/           # LLM abstraction layer
 │   ├── __init__.py
 │   ├── client.py        # HTTP client wrapper (OpenAI-compatible API)
 │   ├── prompts.py       # Prompt templates for extraction and analysis
 │   └── validation.py    # Response parsing, schema validation, retry logic
-├── evaluation/          # Qualification matching and scoring
+├── evaluation/          # Qualification matching, scoring, and opportunity assessment
 │   ├── __init__.py
 │   ├── extract.py       # Deterministic extraction of requirements from JD text
 │   ├── match.py         # AI-assisted qualification matching
-│   ├── score.py         # Deterministic alignment score calculation
+│   ├── score.py         # Deterministic alignment score calculation (advisory)
+│   ├── eligibility.py   # Hard-constraint screening (compensation, location)
+│   ├── qualifications.py # Mandatory qualification assessment logic
+│   ├── candidacy.py     # Candidacy band assignment (Strong/Competitive/Stretch/Low)
 │   └── gaps.py          # Gap analysis and recommendation generation
+├── applications/        # Application workflow
+│   ├── __init__.py
+│   ├── draft.py         # Résumé, cover letter, and screening question generation
+│   ├── approval.py      # Batch review and approval gate
+│   └── tracking.py      # Application status and outcome tracking
 └── reporting/           # Report and asset generation
     ├── __init__.py
     ├── markdown.py      # Markdown report writer
@@ -83,9 +64,86 @@ src/
     └── cover_letter.py  # Cover letter generator
 ```
 
-## 3. Data Schemas
+## 3. Opportunity Assessment Model (V2.0)
 
-### 3.1 Candidate Profile (`src/models/profile.py`)
+V2.0 replaces the single alignment-score-driven pipeline with four independent assessment dimensions:
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│                        Opportunity                                │
+├──────────────────┬───────────────────┬───────────────────────────┤
+│ Hard-Constraint  │ Mandatory         │ Competitive               │
+│ Status           │ Qualification     │ Candidacy Priority        │
+│                  │ Status            │                           │
+│ • Compensation   │ • MET / NOT_MET / │ • Strong                  │
+│   below minimum  │   UNKNOWN by      │ • Competitive             │
+│ • Location       │   mandatory       │ • Stretch                 │
+│   excluded       │   categories      │ • Low relevance           │
+│ • Undisclosed    │ • Evidence        │ • Driven by mandatory     │
+│   comp → UNKNOWN │   standards       │   coverage + preferred    │
+│                  │                   │     alignment + stretch   │
+├──────────────────┴───────────────────┴───────────────────────────┤
+│ Application Workflow Status                                      │
+│ • In review queue                                                │
+│ • Approved for application                                       │
+│ • Application prepared                                           │
+│ • Submitted                                                      │
+│ • Response received                                              │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+### 3.1 Hard-Constraint Status
+
+Deterministic screening. Independent of LLM output.
+
+| Condition | Result |
+|---|---|
+| Compensation < $165,000 (annual base) | Hard rejection |
+| Compensation undisclosed | Flag as UNKNOWN; do not exclude |
+| Location incompatible (non-remote, far from Tacoma, no relocation intent) | Flag; relocation requires human review |
+| Compensation in preferred range ($185K–$200K) | Positive signal for prioritization |
+
+### 3.2 Mandatory Qualification Status
+
+Evidence-based assessment. Requires sufficient evidence or human resolution.
+
+| Evidence State | Result |
+|---|---|
+| Confirmed MET (supported by profile evidence) | Requirement satisfied |
+| Confirmed NOT_MET (evidence of absence) | Prevents application approval |
+| UNKNOWN (insufficient evidence) | Retained in review queue; requires human resolution |
+| Transferable / equivalent experience | May satisfy if supported by profile evidence |
+
+**Evidence standards:** Mandatory qualification assessment requires sufficient evidence or explicit human resolution. Unknown mandatory qualifications do not automatically fail — they enter a review queue.
+
+### 3.3 Competitive Candidacy Priority
+
+Advisory classification. Driven by mandatory coverage, preferred alignment, and stretch opportunity inclusion.
+
+| Band | Criteria |
+|---|---|
+| Strong | All mandatory MET, most preferred MET, comp in preferred range |
+| Competitive | All mandatory MET, some preferred gaps, comp acceptable |
+| Stretch | All mandatory MET (or one UNKNOWN), few preferred gaps, strong comp signal |
+| Low relevance | Mandatory NOT_MET present (ineligible) or minimal alignment |
+
+**Candidacy bands are advisory.** A Stretch opportunity may be more valuable than a Competitive one if compensation or career trajectory is better.
+
+### 3.4 Application Workflow Status
+
+Operational state tracking. Driven by user actions and approval gates.
+
+| Status | Meaning |
+|---|---|
+| In review | Assessment complete, awaiting user review |
+| Approved | User confirmed application eligibility |
+| Prepared | Application materials generated |
+| Submitted | Application submitted (manually or via integration) |
+| Response | Employer has responded |
+
+## 4. Data Schemas
+
+### 4.1 Candidate Profile (`src/models/profile.py`)
 
 ```python
 class Experience(BaseModel):
@@ -95,22 +153,22 @@ class Experience(BaseModel):
     start_date: str                     # YYYY-MM or YYYY-MM-DD
     end_date: str | None                # YYYY-MM or YYYY-MM-DD; None = current
     responsibilities: list[str]
-    achievements: list[Achievement]     # Structured achievements (CA-03)
-    leadership_scope: list[str]         # Optional (CA-03)
+    achievements: list[Achievement]
+    leadership_scope: list[str]         # Optional
     financial_responsibility: str | None
     verification_status: Literal["verified", "self_reported", "pending"]
 
 class Achievement(BaseModel):
-    id: str                             # Stable record identifier (CA-03)
+    id: str
     description: str
-    evidence: list[str]                 # Evidence references (CA-03)
+    evidence: list[str]
     verification_status: Literal["verified", "self_reported", "pending"]
 
 class Certification(BaseModel):
-    id: str                             # Stable record identifier (CA-03)
+    id: str
     name: str
     issuing_body: str
-    issue_date: str | None              # YYYY-MM or YYYY-MM-DD
+    issue_date: str | None
     expiry_date: str | None
     credential_id: str | None
     evidence: list[str]
@@ -138,13 +196,16 @@ class Skill(BaseModel):
     verification_status: Literal["verified", "self_reported", "pending"]
 
 class JobPreference(BaseModel):
-    min_salary: int | None
-    target_max_salary: int | None       # Target, not absolute ceiling (CA-06)
-    preferred_locations: list[str]
+    min_salary: int | None              # Default: 165000 (V2.0)
+    target_max_salary: int | None       # Preferred range max, not ceiling
+    preferred_min_salary: int = 185000  # Preferred range start (V2.0)
+    preferred_max_salary: int = 200000  # Preferred range end (V2.0)
+    preferred_locations: list[str]      # Tacit priority: Tacoma area first
     remote_allowed: bool
+    relocation_intended: bool = False   # V2.0: relocation requires review
     visa_sponsorship: bool
 
-class ContactInfo(BaseModel):          # Optional contact (CA-03)
+class ContactInfo(BaseModel):
     name: str
     email: str
     phone: str | None
@@ -152,7 +213,7 @@ class ContactInfo(BaseModel):          # Optional contact (CA-03)
     portfolio: str | None
 
 class CandidateProfile(BaseModel):
-    contact: ContactInfo                # Separated from qualification data (CA-03)
+    contact: ContactInfo
     experiences: list[Experience]
     education: list[Education]
     skills: list[Skill]
@@ -161,84 +222,136 @@ class CandidateProfile(BaseModel):
     preferences: JobPreference
 ```
 
-### 3.2 Job Description (`src/models/job.py`)
+### 4.2 Job Description (`src/models/job.py`)
 
 ```python
 class JobRequirement(BaseModel):
-    id: str                             # Stable identifier (CA-07)
+    id: str                             # Stable identifier
     category: Literal["mandatory", "preferred"]
     name: str
     description: str
-    source_excerpt: str | None          # Original text from JD (CA-07)
+    source_excerpt: str | None          # Original text from JD
 
-class Compensation(BaseModel):          # Structured, not dict (CA-06)
+class Compensation(BaseModel):
     currency: str                       # Default "USD"
     pay_period: Literal["yearly", "monthly", "hourly"]
     minimum: int | None                 # Base salary minimum
     maximum: int | None                 # Target maximum (not ceiling)
+    disclosed: bool = True              # V2.0: flag undisclosed compensation
 
 class JobDescription(BaseModel):
     source_file: str
     title: str
     company: str
     location: str | None
-    compensation: Compensation | None   # Structured (CA-06)
+    compensation: Compensation | None
     requirements: list[JobRequirement]
 ```
 
-### 3.3 Assessment (`src/models/assessment.py`)
+### 4.3 Assessment and Opportunity (`src/models/assessment.py`)
 
 ```python
 class QualificationAssessment(BaseModel):
-    id: str                             # Stable identifier (e.g., "qual-001")
-    requirement_id: str                 # Reference to JobRequirement (CA-07)
+    id: str                             # Stable identifier
+    requirement_id: str                 # Reference to JobRequirement
     name: str
     category: Literal["mandatory", "preferred"]
     status: Literal["MET", "NOT_MET", "UNKNOWN"]
     rationale: str
-    sources: list[str]                  # Evidence references (CA-02)
+    sources: list[str]                  # Evidence references
 
-class EligibilityStatus:               # CA-05: replaces two Booleans
-    ELIGIBLE = "ELIGIBLE"             # No mandatory gaps, no unknown mandatory
-    INELIGIBLE = "INELIGIBLE"         # Confirmed mandatory gap
-    REVIEW_REQUIRED = "REVIEW_REQUIRED" # Unknown mandatory, no confirmed gap
+class CandidacyBand:
+    STRONG = "strong"
+    COMPETITIVE = "competitive"
+    STRETCH = "stretch"
+    LOW_RELEVANCE = "low_relevance"
 
-class AlignmentScore(BaseModel):       # CA-04: simplified, no duplicate fields
-    mandatory_weight: float           # Default 2.0 (configurable, validated)
-    preferred_weight: float           # Default 1.0 (configurable, validated)
-    # Single source of truth: derived from assessments
-    confirmed_matches: int            # Total MET
-    confirmed_gaps: int               # Total NOT_MET
-    unknowns: int                     # Total UNKNOWN
+class HardConstraintStatus:
+    PASS = "pass"                       # Comp >= min, location OK
+    FAIL = "fail"                       # Comp below minimum
+    UNKNOWN = "unknown"                 # Undisclosed compensation
+    REVIEW_REQUIRED = "review_required" # Relocation, location concerns
+
+class EligibilityStatus:
+    ELIGIBLE = "eligible"               # No mandatory gaps, no unknown mandatory
+    INELIGIBLE = "ineligible"           # Confirmed mandatory gap
+    REVIEW_REQUIRED = "review_required" # Unknown mandatory, no confirmed gap
+
+class AlignmentScore(BaseModel):
+    mandatory_weight: float             # Default 2.0
+    preferred_weight: float             # Default 1.0
+    confirmed_matches: int
+    confirmed_gaps: int
+    unknowns: int
     mandatory_confirmed_matches: int
     mandatory_confirmed_gaps: int
     mandatory_unknowns: int
     preferred_confirmed_matches: int
     preferred_confirmed_gaps: int
     preferred_unknowns: int
-    total_weighted_score: float       # 0.0–100.0
+    total_weighted_score: float         # 0.0–100.0 (advisory only)
     eligibility: Literal["ELIGIBLE", "INELIGIBLE", "REVIEW_REQUIRED"]
 
-class JobAssessment(BaseModel):
+class Opportunity(BaseModel):
     job: JobDescription
-    score: AlignmentScore
+    hard_constraint_status: HardConstraintStatus
+    eligibility: EligibilityStatus
+    alignment_score: AlignmentScore | None  # Advisory
+    candidacy_band: Literal["strong", "competitive", "stretch", "low_relevance"]
     qualifications: list[QualificationAssessment]
     compensation_fit: Literal["UNKNOWN", "MATCH", "PARTIAL_MATCH", "MISMATCH"]
     location_fit: Literal["UNKNOWN", "MATCH", "PARTIAL_MATCH", "MISMATCH"]
     gap_summary: list[str]
     recommendations: list[str]
+
+class ApplicationWorkflowStatus:
+    IN_REVIEW = "in_review"
+    APPROVED = "approved"
+    PREPARED = "prepared"
+    SUBMITTED = "submitted"
+    RESPONSE = "response"
+
+class Application(BaseModel):
+    opportunity_id: str
+    workflow_status: ApplicationWorkflowStatus
+    cover_letter_requested: bool
+    resume_generated: bool
+    screening_questions: list[str]
+    assets: list[GeneratedAsset]
+    approved_by_user: bool = False
+    submitted_at: datetime | None
+    outcome: str | None
 ```
 
-## 4. Inference Abstraction
+### 4.4 Report and Assets
+
+```python
+class ReportSection(BaseModel):
+    title: str
+    content: str
+
+class Recommendation(BaseModel):
+    title: str
+    description: str
+    evidence: list[str]
+
+class GeneratedAsset(BaseModel):
+    asset_type: Literal["resume", "cover_letter", "screening_questions"]
+    filepath: str
+    generated_at: datetime
+    approved: bool = False
+```
+
+## 5. Inference Abstraction
 
 All LLM interaction goes through `src/inference/`. The client is a thin wrapper around the OpenAI Python SDK (or httpx) configured against a user-provided base URL.
 
-### 4.1 Two-Stage Pipeline
+### 5.1 Two-Stage Pipeline
 
 ```
 Stage 1: Extract Requirements
 ┌──────────────┐     ┌──────────────┐     ┌──────────────────┐
-│  main.py     │────▶│  client.py   │────▶│  vLLM / Local    │
+│  main.py     │────▶│  client.py   │────▶│  DGX Spark       │
 │  (orchestr.) │     │  (HTTP req)  │     │  inference API   │
 │              │     │              │     │                  │
 │  Candidate + │     │  "Extract    │     │  Returns: JSON   │
@@ -246,42 +359,42 @@ Stage 1: Extract Requirements
 │              │     └──────┬───────┘     │  {category, name, │
 │              │            │             │   description}     │
 └──────────────┘            │             └──────────────────┘
-               ┌────────────▼────────────────────────┐
-               │  Stage 1 Output Validation           │
-               │  (Pydantic validates requirements)   │
-               │  If invalid → retry, then flag       │
-               └────────────────┬────────────────────┘
-                                │
-Stage 2: Evaluate Qualifications                      │
-               │                                      │
-┌──────────────┼──────────────────────────────────────┤
-│              │     ┌──────────────┐                  │
-│  main.py     │────▶│  client.py   │                  │
-│              │     │  (HTTP req)  │                  │
-│  Candidate + │     │              │                  │
-│  Requirements│     │  "Match      │                  │
-│  (Stage 1)   │     │   against     │                  │
-│              │     │   profile"    │                  │
-└──────────────┘     └──────┬───────┘                  │
-                            │                          │
-                    ┌───────▼───────┐                  │
-                    │ validation.py │                  │
-                    │  (parse &     │                  │
-                    │   validate)   │                  │
-                    └───────┬───────┘                  │
-                            │                          │
-                            ▼                          │
-                    ┌──────────────┐                   │
-                    │ score.py     │                   │
-                    │ (deterministic│                   │
-                    │  scoring)    │                   │
-                    └──────────────┘                   │
-                                                       │
-└──────────────────────────────────────────────────────┘
-```
+                ┌────────────▼────────────────────────┐
+                │  Stage 1 Output Validation           │
+                │  (Pydantic validates requirements)   │
+                │  If invalid → retry, then flag       │
+                └────────────────┬────────────────────┘
+                                 │
+Stage 2: Evaluate Qualifications
+                │
+┌──────────────┼──────────────────────────────────────────┐
+│              │     ┌──────────────┐                      │
+│  main.py     │────▶│  client.py   │                      │
+│              │     │  (HTTP req)  │                      │
+│  Candidate + │     │              │                      │
+│  Requirements│     │  "Match      │                      │
+│  (Stage 1)   │     │   against     │                      │
+│              │     │   profile"    │                      │
+└──────────────┘     └──────┬───────┘                      │
+                             │                              │
+                     ┌───────▼───────┐                      │
+                     │ validation.py │                      │
+                     │  (parse &     │                      │
+                     │   validate)   │                      │
+                     └───────┬───────┘                      │
+                             │                              │
+                             ▼                              │
+                     ┌─────────────────┐                    │
+                     │ candidacy.py    │                    │
+                     │ (band assignment│                    │
+                     │  + determin.    │                    │
+                     │   scoring)      │                    │
+                     └─────────────────┘                    │
+                                                             │
+└────────────────────────────────────────────────────────────┘
 ```
 
-### 4.2 API Contract
+### 5.2 API Contract
 
 | Stage | Request | Response | Validation Gate |
 |---|---|---|---|
@@ -289,15 +402,17 @@ Stage 2: Evaluate Qualifications                      │
 | Stage 2 | Candidate profile + validated requirements | JSON: list of `QualificationAssessment` | Pydantic validates; metrics computed in Python |
 | Report | Assessment data + gaps | JSON: list of recommendation strings | Markdown templating (no LLM) |
 
-### 4.3 Prompt Strategy
+### 5.3 Prompt Strategy
 
-- **Single-purpose prompts**: One LLM call per logical task (Stage 1: extract, Stage 2: match, report: recommend).
+- **Single-purpose prompts**: One LLM call per logical task.
 - **Structured output**: All prompts request JSON matching the Pydantic schemas.
 - **Context window**: Profile + JD (or requirements) are bundled; large JDs are summarised first.
 - **Validation gate**: Every response passes through Pydantic validation before being used in the next stage.
-- **Hybrid extraction (Stage 1)**: The prompt instructs the LLM to use both document structure (headings, bullet points) and semantic interpretation for requirement extraction.
+- **Evidence emphasis**: Stage 2 prompts explicitly require evidence references for MET and NOT_MET classifications.
+- **Transferable experience**: Prompts instruct the model to consider equivalent and transferable experience when it is supported by profile evidence.
+- **No fabrication**: Prompts explicitly forbid inventing qualifications, experience, or achievements.
 
-### 4.4 Error Handling
+### 5.4 Error Handling
 
 | Scenario | Behaviour |
 |---|---|
@@ -307,32 +422,70 @@ Stage 2: Evaluate Qualifications                      │
 | Stage 2 validation failure | Retry once with error details, then flag for human review |
 | Partial JSON | Retry once, then flag |
 
-## 5. Validation Strategy
+## 6. Validation Strategy
 
-### 5.1 Schema Validation (Pydantic)
+### 6.1 Schema Validation (Pydantic)
 
 All LLM responses are validated against Pydantic models before being used. A response that fails validation is either retried or escalated.
 
-### 5.2 Business Rule Validation (Python)
+### 6.2 Business Rule Validation (Python)
 
 | Rule | Enforcement |
 |---|---|
 | Every qualification has exactly one status | `status: Literal["MET", "NOT_MET", "UNKNOWN"]` |
 | Missing evidence ≠ NOT_MET | Prompt explicitly instructs: classify as UNKNOWN when evidence is absent |
-| MET requires evidence | Pydantic `field_validator` rejects empty `sources` for MET (CA-02) |
-| NOT_MET requires evidence | Pydantic `field_validator` rejects empty `sources` for NOT_MET (CA-02) |
+| MET requires evidence | Pydantic `field_validator` rejects empty `sources` for MET |
+| NOT_MET requires evidence | Pydantic `field_validator` rejects empty `sources` for NOT_MET |
 | Unknown may have no evidence | `sources` defaults to `[]` for UNKNOWN |
-| Every qualification has stable ID | `id: str` with `min_length=1` on QualificationAssessment |
-| Assessment links to requirement | `requirement_id: str` field on QualificationAssessment (CA-07) |
-| Eligibility independent of score | `eligibility: Literal["ELIGIBLE", "INELIGIBLE", "REVIEW_REQUIRED"]` (CA-05) |
+| Every qualification has stable ID | `id: str` with `min_length=1` |
+| Assessment links to requirement | `requirement_id: str` on QualificationAssessment |
+| Eligibility independent of score | `eligibility` field is separate from `alignment_score` |
 | Unknown mandatory → review | `eligibility == "REVIEW_REQUIRED"` when mandatory UNKNOWN and no NOT_MET |
 | NOT_MET mandatory → ineligible | `eligibility == "INELIGIBLE"` when any mandatory NOT_MET |
-| Configurable weighted scoring | `mandatory_weight` (default 2.0) > `preferred_weight` (default 1.0) |
-| Weights validated at load time | `_validate_positive_finite` in config.py (CA-08) |
-| Compensation structured | `Compensation` model with validated fields (CA-06) |
-| Fit uses explicit statuses | `Literal["UNKNOWN", "MATCH", "PARTIAL_MATCH", "MISMATCH"]` (CA-06) |
+| Compensation structured | `Compensation` model with validated fields |
+| Fit uses explicit statuses | `Literal["UNKNOWN", "MATCH", "PARTIAL_MATCH", "MISMATCH"]` |
+| Fail-closed behavior | No production fallback bypasses validation or approval gates |
+| Undisclosed compensation | `Compensation.disclosed = False` flags UNKNOWN status, not exclusion |
+| Relocation requires review | `relocation_intended` preference + human review gate |
 
-### 5.3 Data Integrity
+### 6.3 Evidence Standards by Workflow
+
+| Workflow | Evidence Standard |
+|---|---|
+| Discovery and prioritization | Emphasis on opportunity coverage; broad candidacy bands |
+| Mandatory qualification assessment | Requires sufficient evidence or human resolution |
+| Application materials | Truthful, supportable candidate claims only |
+| Scoring calculations | Deterministic in Python; advisory only |
+
+### 6.4 Scoring Formula (Authoritative)
+
+The scoring computation in `src/evaluation/score.py` implements these deterministic formulas:
+
+**Confirmed alignment:**
+```
+100 × Σ (weighted MET qualifications) / Σ (weighted total qualifications)
+```
+
+**Potential alignment:**
+```
+100 × Σ (weighted MET + weighted UNKNOWN qualifications) / Σ (weighted total qualifications)
+```
+
+**Rules:**
+- The denominator includes MET, NOT_MET, and UNKNOWN qualifications.
+- NOT_MET qualifications contribute their full category weight to the denominator but zero to the numerator.
+- Mandatory qualifications default to weight 2.0; preferred default to 1.0.
+- The weight is assigned by category (mandatory/preferred), not by status.
+- When no qualifications exist, both scores are `None` (undefined).
+- Scores are clamped to [0.0, 100.0] and rounded to 2 decimal places.
+- **Scores are advisory only and do not determine eligibility.**
+
+**Eligibility determination (independent of score):**
+- `ELIGIBLE`: No mandatory qualifications have NOT_MET or UNKNOWN status.
+- `INELIGIBLE`: At least one mandatory qualification has NOT_MET status.
+- `REVIEW_REQUIRED`: No mandatory NOT_MET, but at least one mandatory UNKNOWN.
+
+### 6.5 Data Integrity
 
 - Original JD files in `jobs/inbox/` are never modified.
 - Original candidate profile is never modified.
@@ -340,11 +493,11 @@ All LLM responses are validated against Pydantic models before being used. A res
 - Profile is read-only; edits are manual by the user.
 - Evidence references in `QualificationAssessment.sources` are validated against actual profile record paths.
 
-## 6. Security Boundaries
+## 7. Security Boundaries
 
 | Boundary | Policy |
 |---|---|
-| LLM API | Configured to `127.0.0.1` by default; never the public internet; configurable via environment |
+| LLM API | Configured to local address by default; never the public internet; configurable via environment |
 | External inputs | Job descriptions, scraped pages, emails treated as untrusted text |
 | Output rendering | User input sanitised before Markdown/HTML rendering |
 | Secrets | `.env` and credential files are gitignored; loaded from environment only |
@@ -352,19 +505,20 @@ All LLM responses are validated against Pydantic models before being used. A res
 | External submissions | Applications and correspondence require explicit human approval |
 | PII disclosure | Personal information never disclosed without explicit human approval |
 
-## 7. Persistence
+## 8. Persistence
 
 | Data | Storage | Persistence |
 |---|---|---|
 | Candidate profile | YAML file (`profile/`) | Human-edited |
 | Job descriptions | Markdown/text files (`jobs/`) | File-based |
-| Assessments | Written to `jobs/reviewed/` | File-based |
-| Application tracking | SQLite (`database/`) | Phase 2 |
+| Opportunities | SQLite (`database/`) | Phase 1.5 |
+| Applications | SQLite (`database/`) | Phase 2 |
+| Generated assets | File system (`applications/`) | File-based |
 | Model benchmarks | JSON files (`benchmarks/`) | File-based |
 
-The MVP uses file-based storage for everything. SQLite is reserved for application tracking (Phase 2).
+SQLite is introduced in Phase 1.5 for persistent operational storage of opportunities and applications.
 
-## 8. Deployment
+## 9. Deployment
 
 | Environment | Platform | Python | Notes |
 |---|---|---|---|
