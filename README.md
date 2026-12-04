@@ -4,23 +4,23 @@ An AI-powered career management platform that reduces the manual effort required
 
 ## Product Vision
 
-A locally hosted system that helps a single user make evidence-based career decisions by:
+A locally hosted system that helps a single user **maximize viable employment opportunities, reduce application preparation effort, and improve employment outcomes**.
 
-- Ingesting a structured candidate profile once.
-- Evaluating any job description against that profile automatically.
-- Producing actionable reports: alignment scores, gap analysis, and tailored application assets.
+Career Command Center is a **productivity and opportunity management platform**, not a precise candidate-ranking engine. It prioritises automated job discovery, evidence-based assessment, and human-in-the-loop decision making.
 
-The design prioritises privacy, correctness, and extensibility over novelty.
-
-## Key Principles
+### Key Principles
 
 | Principle | Implication |
 |---|---|
 | Local-first | All data stays on the user's machines; no cloud inference or external data stores in the MVP. |
 | Deterministic core | Calculations, database operations, validation, and business rules are pure Python. |
 | AI for interpretation | LLMs assist with extraction, semantic matching, reasoning, and prose generation only. |
-| Traceable claims | Every AI-generated career claim is linked to a source in the candidate profile. |
+| Discovery first | Automated job discovery is the primary product value. |
+| Four-dimensional assessment | Hard constraints, mandatory qualifications, candidacy priority, and workflow status are independent. |
+| Broad candidacy bands | Strong, Competitive, Stretch, Low relevance — not precise numerical ranking. |
+| Evidence-based claims | Every AI-generated career claim is linked to a source in the candidate profile. |
 | Human-in-the-loop | No application submission or correspondence goes out without explicit approval. |
+| Fail-closed | No production fallback may bypass required validation or user approval. |
 
 ## Quick Start (MVP)
 
@@ -47,15 +47,18 @@ career-command-center/
 ├── src/                      # Application source code
 │   ├── main.py               # CLI entry point
 │   ├── config.py             # Settings and provider resolution
+│   ├── loader.py             # Profile and job file loaders
 │   ├── inference/            # LLM abstraction layer
 │   ├── evaluation/           # Qualification extraction & scoring
-│   ├── reporting/            # Report generation
+│   ├── discovery/            # Automated job discovery adapters (Phase 2)
+│   ├── submit/               # Application submission adapters (Phase 3)
+│   ├── applications/         # Application workflow (draft, approval, tracking)
 │   └── models/               # Pydantic data schemas
-├── profile/                  # Candidate knowledge base (YAML)
-├── jobs/                     # Job description storage
+├── profile/                  # Candidate knowledge base (YAML, gitignored)
+├── jobs/                     # Job description storage (gitignored)
 │   ├── inbox/                # Raw inbound job descriptions
 │   └── reviewed/             # Jobs that have been assessed
-├── applications/             # Tracking data for submitted applications
+├── applications/             # Generated assets and tracking data (gitignored)
 ├── tests/                    # pytest test suite
 ├── docs/                     # Design and reference documents
 ├── templates/                # Markdown templates for outputs
@@ -66,11 +69,11 @@ career-command-center/
 
 ## Documents
 
-- [Product Requirements Document](docs/PRD.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Roadmap](docs/ROADMAP.md)
-- [Testing Strategy](docs/TESTING.md)
-- [Security](docs/SECURITY.md)
+- [Product Requirements Document](docs/PRD.md) — Product priorities, business rules, functional requirements
+- [Architecture](docs/ARCHITECTURE.md) — Module structure, data models, adapter interfaces, assessment model
+- [Roadmap](docs/ROADMAP.md) — 6-phase implementation plan
+- [Testing Strategy](docs/TESTING.md) — Test pyramid, fixture data, CI quality gates
+- [Security](docs/SECURITY.md) — Privacy, data classification, approval gates, threat model
 
 ## Dependencies
 

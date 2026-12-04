@@ -8,71 +8,94 @@
 |---|---|---|
 | 1.0 | Local AI infrastructure (inference client, prompt templates) | ✅ Complete |
 | 1.1 | Schemas and foundational models (Pydantic, config) | ✅ Complete |
-| 1.2 | Existing evaluation pipeline | Functional baseline pending integrity verification |
-| 1.3 | Revised opportunity decision engine (four dimensions, candidacy bands) | ⏳ Pending — V2.0 design approved, not yet implemented |
+| 1.2 | Existing evaluation pipeline | Functional baseline preserved; integrity verification pending |
+| 1.3 | Revised opportunity decision engine (four dimensions, candidacy bands) | ⏳ Pending — V2.1 design approved |
 | 1.4 | Actual career knowledge base (real profile schema and loading) | ⏳ Pending |
-| 1.5 | Persistent operational storage (SQLite for opportunities and applications) | ⏳ Pending |
+| 1.5 | Persistent operational storage (SQLite for opportunities, applications, discovery) | ⏳ Pending |
 
-**Exit criteria:** All four assessment dimensions produce correct results for manual jobs; real candidate profile loads and persists.
+**Exit criteria:** All four assessment dimensions produce correct results; real candidate profile loads and persists; evaluation pipeline runs end-to-end with local inference.
 
-## Phase 2 — Application Preparation
+**Preserved from prior work:**
+- Structural validation.
+- Evidence resolution.
+- Conservative uncertainty handling.
+- Fail-closed safeguards.
+- Compensation screening.
+- Existing inference infrastructure.
+- Deterministic scoring as an advisory capability.
 
-**Goal:** Generate tailored application materials and assemble complete application packages.
+**Not a development objective:** Continued optimization of precise synthetic qualification scores.
 
-| Milestone | Deliverable |
-|---|---|
-| 2.1 | Tailored résumé generation (per opportunity) |
-| 2.2 | Cover letter generation (conditional) |
-| 2.3 | Screening question response generation |
-| 2.4 | Application-ready document export |
-| 2.5 | Complete application packages (resume + cover letter + supporting docs) |
+## Phase 2 — Automated Job Discovery
 
-**Exit criteria:** User can produce a complete, truthful, tailored application package from a single job description and candidate profile.
-
-## Phase 3 — Automated Job Discovery
-
-**Goal:** Discover jobs automatically, deduplicate, and batch-screen.
+**Goal:** Discover jobs automatically from permitted sources, deduplicate, screen, and surface viable opportunities in a persistent daily queue.
 
 | Milestone | Deliverable |
 |---|---|
-| 3.1 | Job source adapters (extensible interface) |
-| 3.2 | Initial permitted automated discovery source |
-| 3.3 | Role family and location searches (Tacoma area, remote) |
-| 3.4 | Deduplication across sources |
-| 3.5 | Batch screening against opportunity criteria |
-| 3.6 | Recurring discovery (scheduled runs) |
+| 2.0 | Discovery architecture: extensible `DiscoverySource` adapter interface, scheduler, deduplication logic |
+| 2.1 | Initial permitted discovery source adapter |
+| 2.2 | Additional discovery adapters (as permitted sources become available) |
+| 2.3 | Automated screening and prioritization: integrate discovery pipeline with existing four-dimensional assessment |
+| 2.4 | Recurring discovery: configurable schedule, source-specific intervals |
+| 2.5 | Persistent daily opportunity queue: stored in SQLite, deduplicated, prioritized |
 
-**Exit criteria:** System automatically discovers jobs, deduplicates them, and surfaces viable opportunities in the review queue.
+**Exit criteria:** System automatically discovers jobs from at least one source, deduplicates them, screens against configured constraints, and surfaces viable opportunities in a persistent review queue.
+
+## Phase 3 — Application Workflow and Submission
+
+**Goal:** Prepare application materials, present them through dual approval gates, and submit through supported platforms.
+
+| Milestone | Deliverable |
+|---|---|
+| 3.0 | Application preparation architecture: form population from verified profile data, résumé selection, screening question drafting |
+| 3.1 | Existing résumé selection and reusable application answers |
+| 3.2 | Batch review and approval: Gate 1 (opportunity) and Gate 2 (final application) implemented |
+| 3.3 | Automated form population: `SubmissionAdapter` interface, platform-specific adapters |
+| 3.4 | Approved application submission through supported platforms |
+| 3.5 | Exception handling and submission verification: unsupported forms, auth challenges, outcome confirmation, duplicate submission prevention |
+
+**Exit criteria:** User can approve opportunities (Gate 1), review and revise complete application packages (Gate 2), and submit approved applications through at least one supported platform with verified outcome recording.
 
 ## Phase 4 — Application Management
 
-**Goal:** Manage the application workflow from review through submission.
+**Goal:** Track applications end-to-end, monitor employer correspondence, and support interview preparation.
 
 | Milestone | Deliverable |
 |---|---|
-| 4.1 | Opportunity queue interface (CLI) |
-| 4.2 | Batch review and approval |
-| 4.3 | Application status tracking and outcome recording |
-| 4.4 | Submission assistance (document download, form data export) |
-| 4.5 | Gmail integration (read-only, for tracking correspondence) |
-| 4.6 | Centralized Spark deployment |
+| 4.1 | Application status tracking: submit, pending, interview, offer, rejected, withdrawn |
+| 4.2 | Gmail integration: read-only email tracking for employer correspondence |
+| 4.3 | Employer response classification: automated categorization of inbound emails |
+| 4.4 | Follow-up and interview tracking: scheduling reminders, follow-up drafts |
+| 4.5 | Centralized deployment: single-machine operational deployment |
 
-**Exit criteria:** User can review, approve, track, and manage applications end-to-end from the CLI.
+**Exit criteria:** User can track application status, monitor employer emails, classify responses, and manage follow-ups from a unified CLI interface.
 
-## Phase 5 — Optimization
+## Phase 5 — Advanced Application Materials
 
-**Goal:** Improve conversion rates, throughput, and automation.
+**Goal:** Enhance application materials with job-specific optimisation.
 
 | Milestone | Deliverable |
 |---|---|
-| 5.1 | Conversion analytics (application → interview → offer) |
-| 5.2 | Role-family performance tracking |
-| 5.3 | Candidacy prioritization improvements |
-| 5.4 | Model benchmarking |
-| 5.5 | Inference throughput optimization |
-| 5.6 | Expanded submission automation (with human approval) |
+| 5.1 | Automated résumé tailoring: job-specific résumé generation from profile evidence |
+| 5.2 | Conditional cover letter generation: generate when required by employer or strategically valuable |
+| 5.3 | Advanced document export: PDF generation, formatting options |
+| 5.4 | Interview preparation: generate tailored interview question lists from job requirements |
 
-**Exit criteria:** Measurable improvement in interviews per hour of user effort and offer conversion rates.
+**Exit criteria:** User can generate tailored résumés and cover letters when the strategic value justifies the manual review effort.
+
+## Phase 6 — Optimization
+
+**Goal:** Improve conversion rates, throughput, and automation breadth.
+
+| Milestone | Deliverable |
+|---|---|
+| 6.1 | Conversion analytics: application → interview → offer pipeline metrics |
+| 6.2 | Search strategy optimization: role-family and location performance tracking |
+| 6.3 | Model benchmarking: LLM reliability tracking, prompt iteration measurement |
+| 6.4 | Inference throughput optimization: batch processing, caching strategies |
+| 6.5 | Additional submission platform support: expanded adapter coverage |
+
+**Exit criteria:** Measurable improvement in interviews per hour of user effort and offer conversion rates, with tracked model reliability above target thresholds.
 
 ---
 
@@ -80,27 +103,25 @@
 
 The following are explicitly deferred and excluded from the current roadmap:
 
-- Comprehensive model benchmarking (moved to Phase 5.4)
-- Precise candidate ranking
-- Exhaustive experience-duration engine
-- Fully autonomous application submission
+- Fully autonomous application submission without user approval
 - Multi-user architecture
-- Advanced analytics dashboards
-- Mobile applications
-- Autonomous recruiter communications
+- Web scraping without source approval
 - Vector databases (Qdrant)
 - Semantic search via embedding similarity
 - Dashboard or web UI
 - n8n workflow integrations
+- Comprehensive analytics dashboards
+- Mobile applications
+- Autonomous recruiter communications
 
 ---
 
-## Historical Roadmap (V1.0 — Superseded)
+## Historical Roadmap (Superseded)
 
-The V1.0 roadmap is superseded by this V2.0 roadmap. Retained for reference:
+The V2.0 roadmap is superseded by this V2.1 roadmap. Retained for reference:
 
-- **V1 Phase 1:** Focused on a two-stage pipeline producing a single alignment score and Markdown report. V2 replaces this with the four-dimensional assessment model.
-- **V1 Phase 2 (Application Tracking):** Merged with Phase 2 (Application Preparation) in V2.0 to keep preparation and tracking together.
-- **V1 Phase 3 (Job Discovery):** Included web scraping and Qdrant semantic search. V2.0 replaces these with extensible adapters and structured + semantic hybrid approaches.
-- **V1 Phase 4 (Dashboard & Automation):** Removed. No web UI or n8n integration is planned for MVP.
-- **V1 Benchmarking:** Moved to Phase 5 in V2.0; no longer a Phase 4 priority.
+- **V2.0 Phase 1 → V2.1 Phase 1:** Retained with updated scope (persistent storage, dual-gate approval architecture).
+- **V2.0 Phase 2 (Application Preparation) → V2.1 Phase 3 (Application Workflow and Submission):** Renumbered and repositioned after discovery; demoted résumé tailoring to Phase 5.
+- **V2.0 Phase 3 (Automated Job Discovery) → V2.1 Phase 2 (Automated Job Discovery):** Reprioritized as Phase 2 to reflect primary product value.
+- **V2.0 Phase 4 (Application Management) → V2.1 Phase 4 (Application Management):** Renumbered; Gmail integration moved here.
+- **V2.0 Phase 5 (Optimization) → V2.1 Phase 6 (Optimization):** Renumbered; advanced materials (Phase 5) inserted between management and optimization.

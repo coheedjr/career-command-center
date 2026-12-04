@@ -3,24 +3,25 @@
 ## 1. Overview
 
 Career Command Center is a modular Python application with a clear separation between
-deterministic logic, LLM interaction, data storage, and a four-dimensional opportunity assessment model.
+deterministic logic, LLM interaction, data storage, job discovery adapters, submission adapters,
+and a four-dimensional opportunity assessment model.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                           CLI Entry Point                                    │
 │                           (src/main.py)                                      │
-├──────────┬──────────┬───────────┬──────────────────┬───────────────────────┤
-│ Config   │ Models   │ Inference │ Opportunity      │ Application           │
-│ (src/    │ (src/    │ (src/     │ Assessment       │ Workflow              │
-│  config.  │ models/) │ inference/)│ (src/eval/)     │ (src/applications/)   │
-│ py)      │          │           │                  │                       │
-├──────────┴──────────┴───────────┴──────────────────┴───────────────────────┤
-│                        SQLite Database                                      │
-│                      (database/, gitignored)                                │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                   Local Files (gitignored)                                  │
-│  profile/ │ jobs/ │ applications/ │ templates/                              │
-└─────────────────────────────────────────────────────────────────────────────┘
+├──────────┬──────────┬───────────┬──────────┬──────────┬─────────────────────┤
+│ Config   │ Models   │ Inference │ Discovery │ Submis- │ Application          │
+│ (src/    │ (src/    │ (src/     │ (src/     │ sion    │ Workflow & Tracking │
+│  config.  │ models/) │ inference/│ discovery/)│(src/    │ (src/applications/) │
+│ py)      │          │           │          │ submit/)│                       │
+├──────────┴──────────┴───────────┴──────────┴──────────┴───────────────────────┤
+│                        SQLite Database                                        │
+│                      (database/, gitignored)                                  │
+├───────────────────────────────────────────────────────────────────────────────┤
+│                   Local Files (gitignored)                                    │
+│  profile/ │ jobs/ │ applications/ │ templates/                                │
+└───────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ## 2. Module Structure
@@ -30,13 +31,15 @@ src/
 ├── __init__.py
 ├── main.py              # CLI entry point, argument parsing, orchestration
 ├── config.py            # Settings, provider resolution, environment defaults
+├── loader.py            # Profile and job file loaders
 ├── models/              # Pydantic data schemas
 │   ├── __init__.py
+│   ├── base.py          # Base models, common utilities
 │   ├── profile.py       # CandidateProfile, Experience, Education, Skill, Preference
 │   ├── job.py           # JobDescription, Requirement, Qualification, Compensation
 │   ├── assessment.py    # QualificationAssessment, Opportunity, CandidacyBand
-│   ├── opportunity.py   # Opportunity record with status dimensions
-│   ├── application.py   # Application state, assets, approval
+│   ├── evaluation.py    # AlignmentScore, eligibility, status types
+│   ├── application.py   # Application state, assets, approval (per gate)
 │   └── report.py        # ReportSection, Recommendation, GeneratedAsset
 ├── inference/           # LLM abstraction layer
 │   ├── __init__.py
@@ -51,22 +54,32 @@ src/
 │   ├── eligibility.py   # Hard-constraint screening (compensation, location)
 │   ├── qualifications.py # Mandatory qualification assessment logic
 │   ├── candidacy.py     # Candidacy band assignment (Strong/Competitive/Stretch/Low)
-│   └── gaps.py          # Gap analysis and recommendation generation
+│   ├── gaps.py          # Gap analysis and recommendation generation
+│   └── evidence.py      # Evidence resolution and source reference validation
+├── discovery/           # Automated job discovery (Phase 2)
+│   ├── __init__.py
+│   ├── base.py          # DiscoverySource adapter interface
+│   └── adapters/        # Source-specific adapter implementations
+├── submit/              # Application submission (Phase 3 stretch)
+│   ├── __init__.py
+│   ├── base.py          # SubmissionAdapter adapter interface
+│   └── adapters/        # Platform-specific adapter implementations
 ├── applications/        # Application workflow
 │   ├── __init__.py
-│   ├── draft.py         # Résumé, cover letter, and screening question generation
-│   ├── approval.py      # Batch review and approval gate
+│   ├── draft.py         # Screening question drafts, résumé selection
+│   ├── approval.py      # Batch review and dual-gate approval
 │   └── tracking.py      # Application status and outcome tracking
 └── reporting/           # Report and asset generation
     ├── __init__.py
     ├── markdown.py      # Markdown report writer
-    ├── resume.py        # Tailored resume generator
-    └── cover_letter.py  # Cover letter generator
+    ├── json_output.py   # JSON output writer
+    └── (Phase 5) resume.py        # Tailored resume generator (deferred)
+        └── (Phase 5) cover_letter.py  # Cover letter generator (deferred)
 ```
 
-## 3. Opportunity Assessment Model (V2.0)
+## 3. Opportunity Assessment Model (V2.1)
 
-V2.0 replaces the single alignment-score-driven pipeline with four independent assessment dimensions:
+V2.1 replaces the single alignment-score-driven pipeline with four independent assessment dimensions:
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
@@ -85,8 +98,9 @@ V2.0 replaces the single alignment-score-driven pipeline with four independent a
 ├──────────────────┴───────────────────┴───────────────────────────┤
 │ Application Workflow Status                                      │
 │ • In review queue                                                │
-│ • Approved for application                                       │
+│ • Gate 1 approved (preparation authorized)                       │
 │ • Application prepared                                           │
+│ • Gate 2 approved (submission authorized)                        │
 │ • Submitted                                                      │
 │ • Response received                                              │
 └──────────────────────────────────────────────────────────────────┘
@@ -98,10 +112,10 @@ Deterministic screening. Independent of LLM output.
 
 | Condition | Result |
 |---|---|
-| Compensation < $165,000 (annual base) | Hard rejection |
+| Compensation < configurable minimum (annual base) | Hard rejection |
 | Compensation undisclosed | Flag as UNKNOWN; do not exclude |
-| Location incompatible (non-remote, far from Tacoma, no relocation intent) | Flag; relocation requires human review |
-| Compensation in preferred range ($185K–$200K) | Positive signal for prioritization |
+| Location incompatible (non-remote, far from preferred, no relocation intent) | Flag; relocation requires human review |
+| Compensation in preferred range | Positive signal for prioritization |
 
 ### 3.2 Mandatory Qualification Status
 
@@ -131,14 +145,15 @@ Advisory classification. Driven by mandatory coverage, preferred alignment, and 
 
 ### 3.4 Application Workflow Status
 
-Operational state tracking. Driven by user actions and approval gates.
+Operational state tracking. Driven by user actions and dual approval gates.
 
 | Status | Meaning |
 |---|---|
 | In review | Assessment complete, awaiting user review |
-| Approved | User confirmed application eligibility |
-| Prepared | Application materials generated |
-| Submitted | Application submitted (manually or via integration) |
+| Gate 1 approved | User approved opportunity for application preparation |
+| Prepared | Application materials generated and ready for Gate 2 review |
+| Gate 2 approved | User approved specific application contents for submission |
+| Submitted | Application submitted (manually or via adapter) |
 | Response | Employer has responded |
 
 ## 4. Data Schemas
@@ -196,13 +211,13 @@ class Skill(BaseModel):
     verification_status: Literal["verified", "self_reported", "pending"]
 
 class JobPreference(BaseModel):
-    min_salary: int | None              # Default: 165000 (V2.0)
+    min_salary: int | None              # Configurable minimum
     target_max_salary: int | None       # Preferred range max, not ceiling
-    preferred_min_salary: int = 185000  # Preferred range start (V2.0)
-    preferred_max_salary: int = 200000  # Preferred range end (V2.0)
+    preferred_min_salary: int | None    # Preferred range start
+    preferred_max_salary: int | None    # Preferred range end
     preferred_locations: list[str]      # Tacit priority: Tacoma area first
     remote_allowed: bool
-    relocation_intended: bool = False   # V2.0: relocation requires review
+    relocation_intended: bool = False   # Relocation requires review
     visa_sponsorship: bool
 
 class ContactInfo(BaseModel):
@@ -237,18 +252,22 @@ class Compensation(BaseModel):
     pay_period: Literal["yearly", "monthly", "hourly"]
     minimum: int | None                 # Base salary minimum
     maximum: int | None                 # Target maximum (not ceiling)
-    disclosed: bool = True              # V2.0: flag undisclosed compensation
+    disclosed: bool = True              # Flag undisclosed compensation
 
 class JobDescription(BaseModel):
     source_file: str
+    source_url: str | None              # Original discovery URL
+    source_adapter: str | None          # Discovery source identifier
+    discovered_at: datetime | None      # Timestamp of discovery
     title: str
     company: str
     location: str | None
     compensation: Compensation | None
     requirements: list[JobRequirement]
+    dedup_key: str | None               # Normalized identifier for deduplication
 ```
 
-### 4.3 Assessment and Opportunity (`src/models/assessment.py`)
+### 4.3 Assessment and Opportunity
 
 ```python
 class QualificationAssessment(BaseModel):
@@ -303,23 +322,26 @@ class Opportunity(BaseModel):
     location_fit: Literal["UNKNOWN", "MATCH", "PARTIAL_MATCH", "MISMATCH"]
     gap_summary: list[str]
     recommendations: list[str]
-
-class ApplicationWorkflowStatus:
-    IN_REVIEW = "in_review"
-    APPROVED = "approved"
-    PREPARED = "prepared"
-    SUBMITTED = "submitted"
-    RESPONSE = "response"
+    workflow_status: Literal["in_review", "gate1_approved", "prepared",
+                             "gate2_approved", "submitted", "response"]
+    duplicate_of: str | None            # References original opportunity ID
 
 class Application(BaseModel):
     opportunity_id: str
-    workflow_status: ApplicationWorkflowStatus
+    workflow_status: str
+    gate1_approved: bool = False        # Opportunity approval
+    gate1_approved_at: datetime | None
+    gate2_approved: bool = False        # Final submission approval
+    gate2_approved_at: datetime | None
+    approved_content_hash: str | None   # Invalidates approval on change
+    resume_selection: str | None        # Which résumé file to use
+    screening_answers: list[ScreeningAnswer]
     cover_letter_requested: bool
     resume_generated: bool
-    screening_questions: list[str]
     assets: list[GeneratedAsset]
-    approved_by_user: bool = False
+    submission_adapter: str | None      # Which adapter handled submission
     submitted_at: datetime | None
+    submission_confirmed: bool | None   # True, False, or None (uncertain)
     outcome: str | None
 ```
 
@@ -340,6 +362,26 @@ class GeneratedAsset(BaseModel):
     filepath: str
     generated_at: datetime
     approved: bool = False
+
+class ScreeningAnswer(BaseModel):
+    question: str
+    answer: str
+    is_reusable: bool
+    sources: list[str]
+
+class DiscoverySource(BaseModel):
+    source_id: str
+    adapter_name: str
+    base_url: str | None
+    last_discovered_at: datetime | None
+
+class SubmissionRecord(BaseModel):
+    application_id: str
+    adapter_name: str
+    attempted_at: datetime
+    confirmed: bool | None          # True = submitted, False = failed, None = uncertain
+    error_message: str | None
+    external_reference: str | None  # Employer application ID
 ```
 
 ## 5. Inference Abstraction
@@ -359,14 +401,14 @@ Stage 1: Extract Requirements
 │              │     └──────┬───────┘     │  {category, name, │
 │              │            │             │   description}     │
 └──────────────┘            │             └──────────────────┘
-                ┌────────────▼────────────────────────┐
-                │  Stage 1 Output Validation           │
-                │  (Pydantic validates requirements)   │
-                │  If invalid → retry, then flag       │
-                └────────────────┬────────────────────┘
-                                 │
+                 ┌────────────▼────────────────────────┐
+                 │  Stage 1 Output Validation           │
+                 │  (Pydantic validates requirements)   │
+                 │  If invalid → retry, then flag       │
+                 └────────────────┬────────────────────┘
+                                  │
 Stage 2: Evaluate Qualifications
-                │
+                 │
 ┌──────────────┼──────────────────────────────────────────┐
 │              │     ┌──────────────┐                      │
 │  main.py     │────▶│  client.py   │                      │
@@ -376,21 +418,21 @@ Stage 2: Evaluate Qualifications
 │  (Stage 1)   │     │   against     │                      │
 │              │     │   profile"    │                      │
 └──────────────┘     └──────┬───────┘                      │
-                             │                              │
-                     ┌───────▼───────┐                      │
-                     │ validation.py │                      │
-                     │  (parse &     │                      │
-                     │   validate)   │                      │
-                     └───────┬───────┘                      │
-                             │                              │
-                             ▼                              │
-                     ┌─────────────────┐                    │
-                     │ candidacy.py    │                    │
-                     │ (band assignment│                    │
-                     │  + determin.    │                    │
-                     │   scoring)      │                    │
-                     └─────────────────┘                    │
-                                                             │
+                              │                              │
+                      ┌───────▼───────┐                      │
+                      │ validation.py │                      │
+                      │  (parse &     │                      │
+                      │   validate)   │                      │
+                      └───────┬───────┘                      │
+                              │                              │
+                              ▼                              │
+                      ┌─────────────────┐                    │
+                      │ candidacy.py    │                    │
+                      │ (band assignment│                    │
+                      │  + determin.    │                    │
+                      │   scoring)      │                    │
+                      └─────────────────┘                    │
+                                                              │
 └────────────────────────────────────────────────────────────┘
 ```
 
@@ -447,6 +489,8 @@ All LLM responses are validated against Pydantic models before being used. A res
 | Fail-closed behavior | No production fallback bypasses validation or approval gates |
 | Undisclosed compensation | `Compensation.disclosed = False` flags UNKNOWN status, not exclusion |
 | Relocation requires review | `relocation_intended` preference + human review gate |
+| Dual approval gates | Gate 1 and Gate 2 are independent boolean flags |
+| Content hash invalidation | `approved_content_hash` updated on changes; mismatches require re-approval |
 
 ### 6.3 Evidence Standards by Workflow
 
@@ -493,7 +537,98 @@ The scoring computation in `src/evaluation/score.py` implements these determinis
 - Profile is read-only; edits are manual by the user.
 - Evidence references in `QualificationAssessment.sources` are validated against actual profile record paths.
 
-## 7. Security Boundaries
+## 7. Discovery Adapter Interface (Phase 2)
+
+An extensible adapter interface enables multiple automated job discovery sources without coupling the core pipeline to any specific platform.
+
+```python
+class DiscoverySource(ABC):
+    """Interface for automated job discovery sources."""
+
+    @abstractmethod
+    async def discover(self, config: dict) -> list[JobDescription]:
+        """Return a list of JobDescription instances from this source."""
+
+    @abstractmethod
+    def dedup_key(self, job: JobDescription) -> str:
+        """Generate a deduplication key for this job."""
+
+    @abstractmethod
+    def supports_recurring(self) -> bool:
+        """Whether this source supports scheduled discovery runs."""
+```
+
+The core pipeline consumes any `DiscoverySource` implementation, normalizes jobs, deduplicates against the persistent store, and feeds them into the screening pipeline.
+
+## 8. Submission Adapter Interface (Phase 3 Stretch)
+
+An extensible adapter interface enables automated application submission through different employer application systems.
+
+```python
+class SubmissionAdapter(ABC):
+    """Interface for automated application submission."""
+
+    @abstractmethod
+    async def can_submit(self, job: JobDescription) -> bool:
+        """Whether this adapter can handle this job's application."""
+
+    @abstractmethod
+    async def populate(self, application: Application,
+                       profile: CandidateProfile) -> dict:
+        """Populate form fields from profile and application data.
+        Returns the populated form structure."""
+
+    @abstractmethod
+    async def submit(self, application: Application,
+                     approved_package: dict) -> SubmissionRecord:
+        """Submit the approved application. Returns a submission record."""
+
+    @abstractmethod
+    async def verify(self, application: Application) -> bool | None:
+        """Verify submission outcome. Returns True/False or None if uncertain."""
+```
+
+Unsupported platforms route to manual intervention. Authentication challenges, CAPTCHA, MFA and unresolved questions are flagged for user review.
+
+## 9. Dual Approval Gate Workflow
+
+```
+Opportunity discovered
+        │
+        ▼
+Screened and assessed
+        │
+        ▼
+Gate 1: Opportunity approval ──▶ User reviews batch of opportunities
+        │                            User approves one or more
+        │                            Authorization: preparation only
+        ▼
+Application prepared
+  • Résumé selected
+  • Screening questions drafted
+  • Attachments assembled
+  • Content hash computed
+        │
+        ▼
+Gate 2: Final application approval ──▶ User reviews complete application
+        │                                 User can revise any field
+        │                                 Authorization: submission only
+        ▼
+Submission
+  • Adapter determines best submission method
+  • Submission recorded with attempt timestamp
+  • Outcome verified (confirmed / failed / uncertain)
+        │
+        ▼
+Exception handling
+  • Unsupported form → route to user
+  • Auth challenge → route to user
+  • Uncertain outcome → route to user
+```
+
+**Gate 2 invalidation:** If material application content changes after Gate 2 approval, the content hash is updated and Gate 2 approval is revoked. The user must re-approve before submission can proceed.
+
+## 10. Security Boundaries
 
 | Boundary | Policy |
 |---|---|
@@ -501,24 +636,28 @@ The scoring computation in `src/evaluation/score.py` implements these determinis
 | External inputs | Job descriptions, scraped pages, emails treated as untrusted text |
 | Output rendering | User input sanitised before Markdown/HTML rendering |
 | Secrets | `.env` and credential files are gitignored; loaded from environment only |
-| Local drafts | Resumes/cover letters generated locally without individual approval |
+| Local drafts | Resumes/screening drafts generated locally without individual approval |
 | External submissions | Applications and correspondence require explicit human approval |
 | PII disclosure | Personal information never disclosed without explicit human approval |
+| Submission adapters | Never bypass platform access restrictions or anti-automation controls |
+| Legal declarations | Never auto-accept legal attestations on the user's behalf |
 
-## 8. Persistence
+## 11. Persistence
 
 | Data | Storage | Persistence |
 |---|---|---|
 | Candidate profile | YAML file (`profile/`) | Human-edited |
 | Job descriptions | Markdown/text files (`jobs/`) | File-based |
 | Opportunities | SQLite (`database/`) | Phase 1.5 |
-| Applications | SQLite (`database/`) | Phase 2 |
+| Applications | SQLite (`database/`) | Phase 1.5 |
 | Generated assets | File system (`applications/`) | File-based |
 | Model benchmarks | JSON files (`benchmarks/`) | File-based |
+| Discovery config | SQLite (`database/`) | Phase 2.0 |
+| Submission records | SQLite (`database/`) | Phase 3.0 |
 
-SQLite is introduced in Phase 1.5 for persistent operational storage of opportunities and applications.
+SQLite is used for persistent operational storage of opportunities, applications, discovery sources and submission records.
 
-## 9. Deployment
+## 12. Deployment
 
 | Environment | Platform | Python | Notes |
 |---|---|---|---|
