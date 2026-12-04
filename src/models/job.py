@@ -46,6 +46,10 @@ class Compensation(StrictModel):
     minimum: int | None = Field(default=None, ge=0)
     maximum: int | None = Field(default=None, ge=0)
     # Note: maximum is a target, not an absolute ceiling (per CA-06)
+    disclosed: bool = Field(
+        default=True,
+        description="Whether compensation was explicitly disclosed in the job description",
+    )
 
     @field_validator("maximum", mode="before")
     @classmethod

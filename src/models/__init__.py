@@ -28,6 +28,13 @@ from src.models.report import (
     Recommendation,
     ReportSection,
 )
+from src.models.decision import (
+    CandidacyPriority,
+    DecisionReason,
+    OpportunityDecision,
+    OpportunityDisposition,
+    ReasonCategory,
+)
 
 __all__ = [
     # Profile
@@ -50,6 +57,12 @@ __all__ = [
     "QualificationAssessment",
     "AlignmentScore",
     "JobAssessment",
+    # Decision (Milestone 1.3)
+    "OpportunityDisposition",
+    "CandidacyPriority",
+    "ReasonCategory",
+    "DecisionReason",
+    "OpportunityDecision",
     # Report
     "ReportSection",
     "Recommendation",

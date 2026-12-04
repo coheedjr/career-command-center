@@ -198,6 +198,7 @@ class JobPreference(StrictModel):
     target_max_salary: int | None = Field(default=None, ge=0)
     preferred_locations: list[str] = Field(default_factory=list)
     remote_allowed: bool = False
+    relocation_intended: bool = False
     visa_sponsorship: bool = False
 
     @field_validator("target_max_salary", mode="before")

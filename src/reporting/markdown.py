@@ -11,6 +11,9 @@ Implements M1.2: readable assessment report with:
 - Location assessment
 - Missing information
 - Application recommendation
+
+Implements M1.3: adds opportunity decision section with disposition,
+candidacy priority, structured reasons, and clarification flags.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from src.models.decision import OpportunityDecision
 from src.models.evaluation import MissingInformation
 from src.models.assessment import EligibilityStatus
 
@@ -38,6 +42,7 @@ def generate_markdown_report(
     location_details: list[str],
     missing_information: list[MissingInformation],
     recommendations: list[str],
+    decision: OpportunityDecision | None = None,
 ) -> str:
     """Generate a complete Markdown assessment report.
 
@@ -57,6 +62,7 @@ def generate_markdown_report(
         location_details: Details about location fit.
         missing_information: List of MissingInformation items.
         recommendations: List of recommendation strings.
+        decision: Optional opportunity decision from M1.3 decision engine.
 
     Returns:
         Complete Markdown report string.
@@ -70,13 +76,18 @@ def generate_markdown_report(
     # Job information
     lines.append("## Job Information")
     lines.append("")
-    lines.append(f"| Field | Value |")
-    lines.append(f"|---|---|")
+    lines.append("| Field | Value |")
+    lines.append("|---|---|")
     lines.append(f"| Title | {job_title} |")
     lines.append(f"| Company | {company} |")
     lines.append(f"| Location | {location or 'Not specified'} |")
     lines.append(f"| Work Arrangement | {work_arrangement or 'Not specified'} |")
     lines.append("")
+
+    # Opportunity decision (M1.3)
+    if decision is not None:
+        _append_decision_section(lines, decision)
+        lines.append("")
 
     # Scoring summary
     lines.append("## Alignment Scores")
@@ -196,3 +207,85 @@ def generate_markdown_report(
     lines.append("")
 
     return "\n".join(lines)
+
+
+def _append_decision_section(
+    lines: list[str],
+    decision: OpportunityDecision,
+) -> None:
+    """Append the M1.3 opportunity decision section to the report."""
+    lines.append("## Opportunity Decision")
+    lines.append("")
+    lines.append(f"**Disposition:** {decision.opportunity_disposition}")
+    lines.append("")
+    lines.append(f"**Candidacy Priority:** {decision.candidacy_priority}")
+    lines.append("")
+
+    # Structured reasons
+    if decision.reasons:
+        lines.append("### Reasons")
+        lines.append("")
+        lines.append("| Category | Code | Explanation |")
+        lines.append("|---|---|---|")
+        for r in decision.reasons:
+            # Truncate explanation for readability
+            explanation = r.explanation
+            if len(explanation) > 100:
+                explanation = explanation[:97] + "..."
+            lines.append(
+                f"| {r.category} | {r.code} | {explanation} |"
+            )
+        lines.append("")
+
+    # Clarification flags
+    active_flags = {
+        k: v for k, v in decision.clarification_flags.items() if v
+    }
+    if active_flags:
+        lines.append("### Clarification Needed")
+        lines.append("")
+        for flag_name in sorted(active_flags):
+            lines.append(f"- {flag_name}")
+        lines.append("")
+
+
+def generate_markdown_report_v1(
+    job_title: str,
+    company: str,
+    location: str | None,
+    work_arrangement: str | None,
+    requirements: list[dict[str, Any]],
+    qualifications: list[dict[str, Any]],
+    confirmed_alignment_score: float,
+    potential_alignment_score: float,
+    eligibility: str,
+    compensation_fit: str,
+    location_fit: str,
+    compensation_details: list[str],
+    location_details: list[str],
+    missing_information: list[MissingInformation],
+    recommendations: list[str],
+) -> str:
+    """Backward-compatible wrapper: generate report without decision.
+
+    Preserves existing tests that call generate_markdown_report
+    without the decision parameter.
+    """
+    return generate_markdown_report(
+        job_title=job_title,
+        company=company,
+        location=location,
+        work_arrangement=work_arrangement,
+        requirements=requirements,
+        qualifications=qualifications,
+        confirmed_alignment_score=confirmed_alignment_score,
+        potential_alignment_score=potential_alignment_score,
+        eligibility=eligibility,
+        compensation_fit=compensation_fit,
+        location_fit=location_fit,
+        compensation_details=compensation_details,
+        location_details=location_details,
+        missing_information=missing_information,
+        recommendations=recommendations,
+        decision=None,
+    )

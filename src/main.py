@@ -37,6 +37,7 @@ from src.evaluation.score import (
     compute_compensation_fit,
     compute_location_fit,
 )
+from src.evaluation.decision import evaluate_opportunity
 from src.reporting.json_output import generate_json_report, write_json_report
 from src.reporting.markdown import generate_markdown_report
 
@@ -210,6 +211,20 @@ def _run_pipeline(
         assessments, compensation_fit, location_fit, missing_info
     )
 
+    # Step 11.5: Opportunity decision (M1.3)
+    decision = evaluate_opportunity(
+        assessments=assessments,
+        compensation=job.compensation,
+        job_location=job.location,
+        work_arrangement=job.work_arrangement,
+        min_salary=profile.preferences.min_salary,
+        remote_allowed=profile.preferences.remote_allowed,
+        relocation_intended=profile.preferences.relocation_intended,
+        preferred_locations=profile.preferences.preferred_locations,
+    )
+    print(f"[ccc] Opportunity disposition: {decision.opportunity_disposition}")
+    print(f"[ccc] Candidacy priority: {decision.candidacy_priority}")
+
     # Step 12: Generate reports
     report = generate_markdown_report(
         job_title=job.title,
@@ -235,6 +250,7 @@ def _run_pipeline(
         location_details=loc_details,
         missing_information=missing_info,
         recommendations=recommendations,
+        decision=decision,
     )
 
     # Determine output directory
@@ -276,6 +292,7 @@ def _run_pipeline(
         location_details=loc_details,
         missing_information=missing_info,
         recommendations=recommendations,
+        decision=decision,
     )
     write_json_report(json_report, json_path)
     print(f"[ccc] JSON report written to: {json_path}")
@@ -286,6 +303,8 @@ def _run_pipeline(
     print(f"[ccc]   Eligibility: {eligibility}")
     print(f"[ccc]   Compensation fit: {compensation_fit}")
     print(f"[ccc]   Location fit: {location_fit}")
+    print(f"[ccc]   Disposition: {decision.opportunity_disposition}")
+    print(f"[ccc]   Priority: {decision.candidacy_priority}")
 
     return 0
 

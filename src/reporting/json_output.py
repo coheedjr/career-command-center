@@ -1,6 +1,8 @@
 """JSON report generation for job assessments.
 
 Implements M1.2: validated JSON output with all assessment data.
+Implements M1.3: adds opportunity decision fields while preserving
+existing qualification scores and eligibility fields for compatibility.
 """
 
 from __future__ import annotations
@@ -9,6 +11,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from src.models.decision import OpportunityDecision
 from src.models.evaluation import MissingInformation
 from src.models.job import FitStatus
 from src.models.assessment import AlignmentScore, EligibilityStatus
@@ -30,6 +33,7 @@ def generate_json_report(
     location_details: list[str],
     missing_information: list[MissingInformation],
     recommendations: list[str],
+    decision: OpportunityDecision | None = None,
 ) -> dict[str, Any]:
     """Generate a complete JSON assessment report.
 
@@ -49,11 +53,12 @@ def generate_json_report(
         location_details: Details about location fit.
         missing_information: List of MissingInformation items.
         recommendations: List of recommendation strings.
+        decision: Optional opportunity decision from M1.3 decision engine.
 
     Returns:
         Dictionary of the complete report.
     """
-    return {
+    report: dict[str, Any] = {
         "report_type": "job_assessment",
         "job": {
             "title": job_title,
@@ -86,6 +91,24 @@ def generate_json_report(
         ],
         "recommendations": recommendations,
     }
+
+    # M1.3: Add decision fields
+    if decision is not None:
+        report["decision"] = {
+            "opportunity_disposition": decision.opportunity_disposition,
+            "candidacy_priority": decision.candidacy_priority,
+            "reasons": [
+                {
+                    "category": r.category,
+                    "code": r.code,
+                    "explanation": r.explanation,
+                }
+                for r in decision.reasons
+            ],
+            "clarification_flags": decision.clarification_flags,
+        }
+
+    return report
 
 
 def generate_json_assessment(
