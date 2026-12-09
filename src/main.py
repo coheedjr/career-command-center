@@ -8,6 +8,11 @@ Milestone 1.2: Full pipeline integration.
 - Compute deterministic scores and eligibility
 - Generate Markdown and JSON reports
 - Dry-run mode for input validation only
+
+Milestone 1.4: Private data directory and CLI management.
+- init: Create private data directory and templates
+- validate: Validate profile and preferences (no inference)
+- info: Readiness summary
 """
 
 from __future__ import annotations
@@ -20,6 +25,12 @@ from pathlib import Path
 from typing import Any
 
 from src.config import Settings
+from src.cli.commands import (
+    _handle_init,
+    _handle_validate,
+    _handle_info,
+    register_subcommands,
+)
 from src.inference.client import (
     InferenceClient,
     InferenceError,
@@ -42,43 +53,6 @@ from src.reporting.json_output import generate_json_report, write_json_report
 from src.reporting.markdown import generate_markdown_report
 
 logger = logging.getLogger(__name__)
-
-
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    """Parse command-line arguments."""
-    parser = argparse.ArgumentParser(
-        prog="ccc",
-        description="Career Command Center — AI-powered job evaluation",
-    )
-    parser.add_argument(
-        "--profile",
-        type=Path,
-        required=True,
-        help="Path to the candidate profile YAML file",
-    )
-    parser.add_argument(
-        "--jobs",
-        type=Path,
-        required=True,
-        help="Path to a job description file or directory of job files",
-    )
-    parser.add_argument(
-        "--api-url",
-        default=None,
-        help="Override inference API base URL (defaults to CCC_INFERENCE_BASE_URL)",
-    )
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Validate inputs without calling the inference API",
-    )
-    parser.add_argument(
-        "--output-dir",
-        type=Path,
-        default=None,
-        help="Directory for generated reports (default: <jobs>/reviewed)",
-    )
-    return parser.parse_args(argv)
 
 
 def _run_pipeline(
@@ -457,7 +431,60 @@ def _generate_recommendations(
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point."""
     try:
-        args = parse_args(argv)
+        parser = argparse.ArgumentParser(
+            prog="ccc",
+            description="Career Command Center — AI-powered job evaluation",
+        )
+        parser.add_argument(
+            "--profile",
+            type=Path,
+            default=None,
+            help="Path to the candidate profile YAML file",
+        )
+        parser.add_argument(
+            "--jobs",
+            type=Path,
+            default=None,
+            help="Path to a job description file or directory of job files",
+        )
+        parser.add_argument(
+            "--api-url",
+            default=None,
+            help="Override inference API base URL (defaults to CCC_INFERENCE_BASE_URL)",
+        )
+        parser.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="Validate inputs without calling the inference API",
+        )
+        parser.add_argument(
+            "--output-dir",
+            type=Path,
+            default=None,
+            help="Directory for generated reports (default: <jobs>/reviewed)",
+        )
+
+        # Register M1.4 subcommands (init, validate, info)
+        register_subcommands(parser)
+
+        args = parser.parse_args(argv)
+
+        # Dispatch to subcommands
+        if args.command == "init":
+            return _handle_init(args)
+        if args.command == "validate":
+            return _handle_validate(args)
+        if args.command == "info":
+            return _handle_info(args)
+
+        # Legacy mode: profile + jobs evaluation pipeline
+        if not args.profile or not args.jobs:
+            print(
+                "[ccc] Error: --profile and --jobs are required for evaluation. "
+                "Use 'ccc init', 'ccc validate', or 'ccc info' for management.",
+                file=sys.stderr,
+            )
+            return 1
 
         # Build settings with optional API URL override
         try:

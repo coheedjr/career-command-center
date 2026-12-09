@@ -15,6 +15,7 @@ import yaml
 
 from src.models.evaluation import EvaluationResult
 from src.models.job import Compensation, JobDescription, JobRequirement
+from src.models.search_preferences import SearchPreferences
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,45 @@ def load_profile(path: Path) -> dict[str, Any]:
                 path, len(data["experiences"]), len(data["education"]),
                 len(data["skills"]))
     return data
+
+
+def load_search_preferences(path: Path) -> SearchPreferences:
+    """Load and validate a search preferences YAML file.
+
+    Args:
+        path: Path to the YAML file.
+
+    Returns:
+        A validated SearchPreferences model.
+
+    Raises:
+        FileNotFoundError: If the file does not exist.
+        ValueError: If the YAML is malformed or unparseable.
+    """
+    if not path.exists():
+        raise FileNotFoundError(f"Search preferences file not found: {path}")
+
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+    except yaml.YAMLError as exc:
+        raise ValueError(f"Invalid YAML in search preferences: {exc}") from exc
+
+    if not isinstance(data, dict):
+        raise ValueError(
+            f"Search preferences must be a YAML mapping, "
+            f"got {type(data).__name__}"
+        )
+
+    try:
+        prefs = SearchPreferences.model_validate(data)
+    except Exception as exc:
+        raise ValueError(
+            f"Search preferences validation error: {exc}"
+        ) from exc
+
+    logger.info("Loaded search preferences from %s", path)
+    return prefs
 
 
 def load_job_description(

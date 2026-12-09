@@ -19,6 +19,25 @@ from src.models.base import (
     _validate_date,
     validate_date_range,
 )
+from src.models.search_preferences import SearchPreferences
+
+# Legacy alias — SearchPreferences is the single authoritative source
+# for compensation and location preferences.  This alias preserves
+# backward compatibility with existing imports and YAML files.
+JobPreference = SearchPreferences
+
+__all__: list[str] = [
+    "Experience",
+    "Achievement",
+    "Certification",
+    "ConfirmedGap",
+    "Education",
+    "Skill",
+    "JobPreference",  # legacy alias for SearchPreferences
+    "SearchPreferences",
+    "ContactInfo",
+    "CandidateProfile",
+]
 
 
 class Experience(StrictModel):
@@ -178,78 +197,6 @@ class Certification(StrictModel):
         issue = info.data.get("issue_date")
         if v is not None and issue is not None:
             validate_date_range(issue, v, field_name="certification date range")
-        return v
-
-
-class JobPreference(StrictModel):
-    """Candidate's job preferences for compensation and location.
-
-    Implements CA-16: added target_min_salary to distinguish acceptable
-    compensation from target compensation, and salary ordering validation.
-    """
-
-    model_config = StrictModel.model_config
-
-    min_salary: int | None = Field(default=None, ge=0)
-    target_min_salary: int | None = Field(
-        default=None, ge=0,
-        description="Preferred minimum salary; defaults to min_salary if not set",
-    )
-    target_max_salary: int | None = Field(default=None, ge=0)
-    preferred_locations: list[str] = Field(default_factory=list)
-    remote_allowed: bool = False
-    relocation_intended: bool = False
-    visa_sponsorship: bool = False
-
-    @field_validator("target_max_salary", mode="before")
-    @classmethod
-    def validate_target_max_ordering(
-        cls, v: int | None, info
-    ) -> int | None:
-        """target_max_salary should be >= min_salary when both are set (CA-16)."""
-        min_sal = info.data.get("min_salary")
-        if (
-            v is not None
-            and min_sal is not None
-            and v < min_sal
-        ):
-            raise ValueError(
-                f"target_max_salary ({v}) must be >= min_salary ({min_sal})"
-            )
-        return v
-
-    @field_validator("target_min_salary", mode="before")
-    @classmethod
-    def validate_target_min_ordering(
-        cls, v: int | None, info
-    ) -> int | None:
-        """target_min_salary should be >= min_salary when both are set (CA-16)."""
-        min_sal = info.data.get("min_salary")
-        if (
-            v is not None
-            and min_sal is not None
-            and v < min_sal
-        ):
-            raise ValueError(
-                f"target_min_salary ({v}) must be >= min_salary ({min_salary})"
-            )
-        return v
-
-    @field_validator("target_max_salary", mode="after")
-    @classmethod
-    def validate_target_max_gte_target_min(
-        cls, v: int | None, info
-    ) -> int | None:
-        """target_max_salary should be >= target_min_salary when both are set (CA-16)."""
-        target_min = info.data.get("target_min_salary")
-        if (
-            v is not None
-            and target_min is not None
-            and v < target_min
-        ):
-            raise ValueError(
-                f"target_max_salary ({v}) must be >= target_min_salary ({target_min})"
-            )
         return v
 
 
