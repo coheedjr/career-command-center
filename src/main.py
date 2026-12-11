@@ -34,6 +34,7 @@ from src.cli.commands import (
     _handle_db_list,
     _handle_db_show,
     _handle_db_import,
+    _handle_discover,
     register_subcommands,
 )
 from src.inference.client import (
@@ -481,6 +482,8 @@ def main(argv: list[str] | None = None) -> int:
             return _handle_validate(args)
         if args.command == "info":
             return _handle_info(args)
+        if args.command == "discover":
+            return _handle_discover(args)
 
         # Dispatch to DB subcommands
         if args.command == "db":

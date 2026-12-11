@@ -36,6 +36,7 @@ from src.data_dir import (
 from src.loader import load_profile
 from src.models.profile import CandidateProfile
 from src.models.search_preferences import SearchPreferences
+from src.discovery.engine import discover_jobs
 
 
 def _handle_init(args: argparse.Namespace) -> int:
@@ -485,6 +486,64 @@ def _handle_db_import(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_discover(args: argparse.Namespace) -> int:
+    """Execute a job discovery run.
+
+    Retrieves published jobs from configured employer boards,
+    normalizes them, and persists via ingest_job().
+
+    Supports:
+      --source: filter by adapter name (e.g. 'greenhouse')
+      --board: filter by board token
+      --limit: max postings per source
+      --dry-run: preview without persistent writes
+      --db-path: override database path
+      --preferences: override search_preferences.yaml path
+    """
+    source_filter = getattr(args, "source", None) or None
+    board_filter = getattr(args, "board", None) or None
+    limit = getattr(args, "limit", None)
+    dry_run = getattr(args, "dry_run", False)
+    db_path = getattr(args, "db_path", None) or None
+    preferences_path = getattr(args, "preferences", None) or None
+
+    print("[ccc discover] Starting discovery run...")
+
+    summary = discover_jobs(
+        source_filter=source_filter,
+        board_filter=board_filter,
+        limit=limit,
+        dry_run=dry_run,
+        preferences_path=preferences_path,
+        db_path=db_path,
+    )
+
+    if dry_run:
+        print("[ccc discover] Dry-run mode — no persistent writes.")
+
+    # Count successes vs failures
+    attempted = len(summary.sources_attempted)
+    completed = len(summary.sources_completed)
+    failed_count = len(summary.failures)
+
+    print(
+        f"[ccc discover] Discovery complete: "
+        f"{attempted} attempted, {completed} completed, "
+        f"{failed_count} failed"
+    )
+
+    if summary.failures:
+        print(
+            f"[ccc discover] {failed_count} failure(s):",
+            file=sys.stderr,
+        )
+        for failure in summary.failures:
+            print(f"[ccc discover]   - {failure}", file=sys.stderr)
+        return 1
+
+    return 0
+
+
 def _print_readiness_summary(
     info_lines: list[str],
     warnings: list[str],
@@ -672,4 +731,46 @@ def register_subcommands(parser: argparse.ArgumentParser) -> None:
         type=str,
         default=None,
         help="Override the default database path",
+    )
+
+    # discover subcommand
+    discover_parser = subparsers.add_parser(
+        "discover",
+        help="Discover jobs from configured employer boards",
+    )
+    discover_parser.add_argument(
+        "--source",
+        type=str,
+        default=None,
+        help="Adapter name to filter by (e.g. 'greenhouse')",
+    )
+    discover_parser.add_argument(
+        "--board",
+        type=str,
+        default=None,
+        help="Board token to filter by (e.g. 'examplecompany')",
+    )
+    discover_parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Maximum postings per source",
+    )
+    discover_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=False,
+        help="Retrieve and preview results without persistent writes",
+    )
+    discover_parser.add_argument(
+        "--db-path",
+        type=str,
+        default=None,
+        help="Override the default database path",
+    )
+    discover_parser.add_argument(
+        "--preferences",
+        type=str,
+        default=None,
+        help="Override search_preferences.yaml path",
     )
