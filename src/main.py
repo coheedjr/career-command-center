@@ -29,6 +29,11 @@ from src.cli.commands import (
     _handle_init,
     _handle_validate,
     _handle_info,
+    _handle_db_init,
+    _handle_db_status,
+    _handle_db_list,
+    _handle_db_show,
+    _handle_db_import,
     register_subcommands,
 )
 from src.inference.client import (
@@ -476,6 +481,24 @@ def main(argv: list[str] | None = None) -> int:
             return _handle_validate(args)
         if args.command == "info":
             return _handle_info(args)
+
+        # Dispatch to DB subcommands
+        if args.command == "db":
+            if getattr(args, "db_command", None) == "init":
+                return _handle_db_init(args)
+            if getattr(args, "db_command", None) == "status":
+                return _handle_db_status(args)
+            if getattr(args, "db_command", None) == "list":
+                return _handle_db_list(args)
+            if getattr(args, "db_command", None) == "show":
+                return _handle_db_show(args)
+            if getattr(args, "db_command", None) == "import":
+                return _handle_db_import(args)
+            print(
+                "[ccc] DB subcommand required: init, status, list, show, or import",
+                file=sys.stderr,
+            )
+            return 1
 
         # Legacy mode: profile + jobs evaluation pipeline
         if not args.profile or not args.jobs:

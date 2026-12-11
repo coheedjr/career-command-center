@@ -112,8 +112,11 @@ class TestSubcommandDispatch:
         assert (tmp_path / "search_preferences.yaml").exists()
 
     def test_init_with_overwrite(self, tmp_path: Path) -> None:
-        """Init with overwrite flag succeeds."""
-        exit_code = main(["init", "--data-dir", str(tmp_path), "--overwrite"])
+        """Init with overwrite and confirm flags succeeds."""
+        exit_code = main([
+            "init", "--data-dir", str(tmp_path),
+            "--overwrite", "--confirm",
+        ])
         assert exit_code == 0
 
     def test_info_succeeds_without_init(self, tmp_path: Path) -> None:
@@ -164,6 +167,111 @@ class TestSubcommandHelp:
         with pytest.raises(SystemExit) as exc:
             _parse(["info", "--help"])
         assert exc.value.code == 0
+
+    def test_db_help(self) -> None:
+        with pytest.raises(SystemExit) as exc:
+            _parse(["db", "--help"])
+        assert exc.value.code == 0
+
+    def test_db_init_help(self) -> None:
+        with pytest.raises(SystemExit) as exc:
+            _parse(["db", "init", "--help"])
+        assert exc.value.code == 0
+
+    def test_db_status_help(self) -> None:
+        with pytest.raises(SystemExit) as exc:
+            _parse(["db", "status", "--help"])
+        assert exc.value.code == 0
+
+    def test_db_list_help(self) -> None:
+        with pytest.raises(SystemExit) as exc:
+            _parse(["db", "list", "--help"])
+        assert exc.value.code == 0
+
+    def test_db_show_help(self) -> None:
+        with pytest.raises(SystemExit) as exc:
+            _parse(["db", "show", "--help"])
+        assert exc.value.code == 0
+
+    def test_db_import_help(self) -> None:
+        with pytest.raises(SystemExit) as exc:
+            _parse(["db", "import", "--help"])
+        assert exc.value.code == 0
+
+
+# ── DB Subcommand Tests ──────────────────────────────────────────────
+
+
+class TestDBSubcommandDispatch:
+    """Test DB subcommand dispatch."""
+
+    def test_db_init_succeeds(self, tmp_path: Path) -> None:
+        """DB init returns 0 and creates database."""
+        db_path = tmp_path / "test.db"
+        exit_code = main([
+            "db", "init", "--db-path", str(db_path),
+        ])
+        assert exit_code == 0
+        assert db_path.exists()
+
+    def test_db_status_on_existing_db(self, tmp_path: Path) -> None:
+        """DB status works on an existing database."""
+        db_path = tmp_path / "test.db"
+        main(["db", "init", "--db-path", str(db_path)])
+        exit_code = main(["db", "status", "--db-path", str(db_path)])
+        assert exit_code == 0
+
+    def test_db_status_on_missing_db_fails(self, tmp_path: Path) -> None:
+        """DB status returns 1 when database doesn't exist."""
+        db_path = tmp_path / "missing.db"
+        exit_code = main(["db", "status", "--db-path", str(db_path)])
+        assert exit_code == 1
+
+    def test_db_list_on_empty_db(self, tmp_path: Path) -> None:
+        """DB list returns 0 on an empty database."""
+        db_path = tmp_path / "test.db"
+        main(["db", "init", "--db-path", str(db_path)])
+        exit_code = main(["db", "list", "--db-path", str(db_path)])
+        assert exit_code == 0
+
+    def test_db_show_on_missing_job_fails(self, tmp_path: Path) -> None:
+        """DB show returns 1 for a non-existent job."""
+        db_path = tmp_path / "test.db"
+        main(["db", "init", "--db-path", str(db_path)])
+        exit_code = main([
+            "db", "show", "nonexistent-id",
+            "--db-path", str(db_path),
+        ])
+        assert exit_code == 1
+
+    def test_db_import_succeeds(self, tmp_path: Path) -> None:
+        """DB import returns 0 for a valid job file."""
+        sample_job = (
+            Path(__file__).parent.parent / "fixtures" / "sample_job.md"
+        )
+        db_path = tmp_path / "test.db"
+        main(["db", "init", "--db-path", str(db_path)])
+        exit_code = main([
+            "db", "import", str(sample_job),
+            "--source-id", "test_import",
+            "--db-path", str(db_path),
+        ])
+        assert exit_code == 0
+
+    def test_db_list_after_import(self, tmp_path: Path) -> None:
+        """DB list shows imported job."""
+        sample_job = (
+            Path(__file__).parent.parent / "fixtures" / "sample_job.md"
+        )
+        db_path = tmp_path / "test.db"
+        main(["db", "init", "--db-path", str(db_path)])
+        main([
+            "db", "import", str(sample_job),
+            "--source-id", "test_import",
+            "--db-path", str(db_path),
+        ])
+        exit_code = main(["db", "list", "--db-path", str(db_path)])
+        assert exit_code == 0
 
 
 # ── Helpers ──────────────────────────────────────────────────────────

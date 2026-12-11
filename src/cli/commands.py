@@ -1,9 +1,14 @@
-"""CLI subcommands for data directory, profile, and preferences management.
+"""CLI subcommands for data directory, profile, preferences, and database management.
 
 Implements:
   - init: Create private data directory and template files
   - validate: Check profile and preferences without inference
   - info: Display readiness summary
+  - db init: Initialize the SQLite database
+  - db status: Show database status and record counts
+  - db list: List stored jobs
+  - db show: Show details for a specific job
+  - db import: Import a synthetic job fixture into persistent storage
 """
 
 from __future__ import annotations
@@ -26,6 +31,7 @@ from src.data_dir import (
     reports_dir,
     applications_dir,
     resumes_dir,
+    database_path,
 )
 from src.loader import load_profile
 from src.models.profile import CandidateProfile
@@ -36,11 +42,28 @@ def _handle_init(args: argparse.Namespace) -> int:
     """Initialize the private data directory and template files.
 
     Safe to repeat — existing files are preserved unless --overwrite.
+    When --overwrite is used, a recoverable backup is created.
+    Requires --confirm to prevent accidental profile overwrite.
     """
     data_dir = Path(args.data_dir).resolve() if args.data_dir else None
     overwrite = args.overwrite
+    confirm = args.confirm if hasattr(args, "confirm") and args.confirm else False
 
-    result = initialize_data_dir(data_dir=data_dir, overwrite=overwrite)
+    if overwrite and not confirm:
+        print(
+            "[ccc init] Profile file exists and --overwrite is set. "
+            "Use --confirm to allow overwriting with a backup.",
+            file=sys.stderr,
+        )
+        return 1
+
+    try:
+        result = initialize_data_dir(
+            data_dir=data_dir, overwrite=overwrite, confirm=confirm
+        )
+    except ValueError as exc:
+        print(f"[ccc init] Error: {exc}", file=sys.stderr)
+        return 1
 
     print(f"[ccc init] Data directory: {result['data_dir']}")
     print(f"[ccc init] Subdirectories created ({len(result['created_dirs'])}):")
@@ -49,6 +72,10 @@ def _handle_init(args: argparse.Namespace) -> int:
     print(f"[ccc init] Files created/updated ({len(result['updated_files'])}):")
     for f in result["updated_files"]:
         print(f"       {f}")
+    if result.get("backed_up_files"):
+        print(f"[ccc init] Backed up files ({len(result['backed_up_files'])}):")
+        for f in result["backed_up_files"]:
+            print(f"       {f}")
     print("[ccc init] Initialisation complete.")
     return 0
 
@@ -240,6 +267,224 @@ def _handle_info(args: argparse.Namespace) -> int:
     return 0
 
 
+# ── DB subcommands ─────────────────────────────────────────────────────
+
+
+def _handle_db_init(args: argparse.Namespace) -> int:
+    """Initialize the SQLite database."""
+    from src.storage import StorageEngine
+
+    db_path = Path(args.db_path).resolve() if args.db_path else database_path()
+
+    engine = StorageEngine(db_path)
+    result = engine.initialize()
+
+    print(f"[ccc db init] Database: {result['db_path']}")
+    print(f"[ccc db init] Initialized: {result.get('initialized', False)}")
+    print(f"[ccc db init] Schema version: {result.get('version')}")
+    if result.get("migrated"):
+        print("[ccc db init] Migrated from previous version.")
+    print("[ccc db init] Database ready.")
+    return 0
+
+
+def _handle_db_status(args: argparse.Namespace) -> int:
+    """Show database status and record counts."""
+    from src.storage import StorageEngine
+    from src.data_dir import database_path
+
+    db_path = Path(args.db_path).resolve() if args.db_path else database_path()
+
+    if not db_path.exists():
+        print(f"[ccc db status] Database not found: {db_path}")
+        print(f"[ccc db status] Run 'ccc db init' to create it.")
+        return 1
+
+    engine = StorageEngine(db_path)
+    status = engine.get_status()
+
+    print("[ccc db status] Database Status:")
+    print(f"  Path: {status['path']}")
+    print(f"  Schema version: {status.get('schema_version')}")
+    print(f"  Jobs: {status['job_count']}")
+    print(f"  Sources: {status['source_count']}")
+    print(f"  Decisions: {status['decision_count']}")
+    print(f"  Applications: {status['application_count']}")
+    return 0
+
+
+def _handle_db_list(args: argparse.Namespace) -> int:
+    """List stored jobs."""
+    from src.storage import StorageEngine
+    from src.data_dir import database_path
+
+    db_path = Path(args.db_path).resolve() if args.db_path else database_path()
+
+    if not db_path.exists():
+        print(f"[ccc db list] Database not found: {db_path}")
+        print(f"[ccc db list] Run 'ccc db init' to create it.")
+        return 1
+
+    engine = StorageEngine(db_path)
+    jobs = engine.list_jobs(
+        status=args.status if hasattr(args, "status") and args.status else None,
+        limit=getattr(args, "limit", 100) or 100,
+    )
+
+    if not jobs:
+        print("[ccc db list] No jobs found.")
+        return 0
+
+    print("[ccc db list] Stored Jobs:")
+    for job in jobs:
+        status = job.get("posting_status", "discovered")
+        employer = job.get("employer", "?")
+        title = job.get("title", "?")
+        loc = job.get("location", "")
+        loc_str = f" ({loc})" if loc else ""
+        print(
+            f"  {job['canonical_id']}: {title} at {employer}{loc_str} "
+            f"[{status}]"
+        )
+    return 0
+
+
+def _handle_db_show(args: argparse.Namespace) -> int:
+    """Show details for a specific job."""
+    from src.storage import StorageEngine
+    from src.data_dir import database_path
+
+    db_path = Path(args.db_path).resolve() if args.db_path else database_path()
+
+    if not db_path.exists():
+        print(f"[ccc db show] Database not found: {db_path}")
+        print(f"[ccc db show] Run 'ccc db init' to create it.")
+        return 1
+
+    engine = StorageEngine(db_path)
+    job = engine.get_job_by_id(args.job_id)
+
+    if not job:
+        print(f"[ccc db show] Job not found: {args.job_id}")
+        return 1
+
+    print(f"[ccc db show] Job Details:")
+    print(f"  Canonical ID: {job['canonical_id']}")
+    print(f"  Employer: {job['employer']}")
+    print(f"  Title: {job['title']}")
+    print(f"  Location: {job.get('location') or 'N/A'}")
+    print(f"  Work arrangement: {job.get('work_arrangement') or 'N/A'}")
+    print(f"  Requisition ID: {job.get('employer_requisition_id') or 'N/A'}")
+    print(f"  Status: {job.get('posting_status', 'discovered')}")
+    print(f"  First discovered: {job.get('first_discovered_at')}")
+    print(f"  Last seen: {job.get('last_seen_at')}")
+
+    # Show sources
+    sources = engine.get_sources_for_job(job["canonical_id"])
+    if sources:
+        print(f"\n  Sources ({len(sources)}):")
+        for src in sources:
+            print(f"    - source_id: {src['source_id']}")
+            if src.get("external_posting_id"):
+                print(f"      external_id: {src['external_posting_id']}")
+            if src.get("original_source_url"):
+                print(f"      url: {src['original_source_url']}")
+            if src.get("employer_application_url"):
+                print(f"      app_url: {src['employer_application_url']}")
+            print(f"      first_discovered: {src['first_discovered_at']}")
+            print(f"      last_seen: {src['last_seen_at']}")
+
+    # Show decisions
+    decisions = engine.get_decisions_for_job(job["canonical_id"])
+    if decisions:
+        print(f"\n  Decisions ({len(decisions)}):")
+        for dec in decisions:
+            print(
+                f"    - {dec['evaluation_timestamp']}: "
+                f"{dec['opportunity_disposition']} "
+                f"({dec['candidacy_priority']})"
+            )
+            if dec.get("reasons"):
+                for reason in dec["reasons"]:
+                    print(f"      Reason: {reason.get('code', '?')}")
+
+    return 0
+
+
+def _handle_db_import(args: argparse.Namespace) -> int:
+    """Import a synthetic job fixture into persistent storage.
+
+    Uses the authoritative ingest_job() method which handles dedup,
+    canonical ID resolution, upsert, and source upsert atomically.
+    """
+    from src.storage import StorageEngine
+    from src.loader import load_job_description
+    from src.data_dir import database_path
+
+    db_path = Path(args.db_path).resolve() if args.db_path else database_path()
+
+    if not db_path.exists():
+        print(f"[ccc db import] Database not found: {db_path}")
+        print(f"[ccc db import] Run 'ccc db init' to create it.")
+        return 1
+
+    job_path = Path(args.job_file)
+    if not job_path.exists():
+        print(f"[ccc db import] Job file not found: {job_path}")
+        return 1
+
+    try:
+        job = load_job_description(job_path)
+    except Exception as exc:
+        print(f"[ccc db import] Error loading job: {exc}", file=sys.stderr)
+        return 1
+
+    engine = StorageEngine(db_path)
+
+    # Prepare parameters for ingest_job
+    source_id = getattr(args, "source_id", "file_import") or "file_import"
+    external_id = (
+        getattr(args, "external_id", None)
+        or getattr(args, "external_posting_id", None)
+        or None
+    )
+    req_id = getattr(args, "requisition_id", None) or None
+    app_url = getattr(args, "app_url", None) or None
+
+    result = engine.ingest_job(
+        source_id=source_id,
+        external_posting_id=external_id,
+        employer_requisition_id=req_id,
+        employer=job.company,
+        title=job.title,
+        location=job.location,
+        work_arrangement=job.work_arrangement,
+        original_posting_text=job.source_text,
+        compensation_json=job.compensation.model_dump_json()
+        if job.compensation else None,
+        employer_application_url=app_url,
+        original_source_url=str(job_path),
+    )
+
+    if result["action"] == "duplicate":
+        print(
+            f"[ccc db import] Duplicate found: job already exists "
+            f"as {result['canonical_id']}"
+        )
+        print(
+            f"[ccc db import] Updated existing record (last_seen refreshed): "
+            f"{result['canonical_id']}"
+        )
+    else:
+        print(
+            f"[ccc db import] Imported: {job.title} at {job.company} "
+            f"(canonical: {result['canonical_id']}, "
+            f"signals: {', '.join(result['signals_used'])})"
+        )
+
+    return 0
+
+
 def _print_readiness_summary(
     info_lines: list[str],
     warnings: list[str],
@@ -266,7 +511,7 @@ def _print_readiness_summary(
 
 
 def register_subcommands(parser: argparse.ArgumentParser) -> None:
-    """Register init, validate, and info subcommands.
+    """Register init, validate, info, and db subcommands.
 
     Args:
         parser: The root argument parser.
@@ -293,6 +538,12 @@ def register_subcommands(parser: argparse.ArgumentParser) -> None:
         default=False,
         help="Recreate template files even if they already exist",
     )
+    init_parser.add_argument(
+        "--confirm",
+        action="store_true",
+        default=False,
+        help="Confirm overwrites (creates backup of existing files)",
+    )
 
     # validate subcommand
     subparsers.add_parser(
@@ -304,4 +555,121 @@ def register_subcommands(parser: argparse.ArgumentParser) -> None:
     subparsers.add_parser(
         "info",
         help="Display a concise readiness summary",
+    )
+
+    # db subcommand group
+    db_parser = subparsers.add_parser(
+        "db",
+        help="Database management",
+    )
+    db_subparsers = db_parser.add_subparsers(
+        dest="db_command",
+        description="Database commands",
+    )
+
+    # db init
+    db_init_parser = db_subparsers.add_parser(
+        "init",
+        help="Initialize the SQLite database",
+    )
+    db_init_parser.add_argument(
+        "--db-path",
+        type=str,
+        default=None,
+        help="Override the default database path",
+    )
+
+    # db status
+    db_status_parser = db_subparsers.add_parser(
+        "status",
+        help="Show database status and record counts",
+    )
+    db_status_parser.add_argument(
+        "--db-path",
+        type=str,
+        default=None,
+        help="Override the default database path",
+    )
+
+    # db list
+    db_list_parser = db_subparsers.add_parser(
+        "list",
+        help="List stored jobs",
+    )
+    db_list_parser.add_argument(
+        "--status",
+        type=str,
+        default=None,
+        help="Filter by posting status",
+    )
+    db_list_parser.add_argument(
+        "--limit",
+        type=int,
+        default=100,
+        help="Maximum number of records to return",
+    )
+    db_list_parser.add_argument(
+        "--db-path",
+        type=str,
+        default=None,
+        help="Override the default database path",
+    )
+
+    # db show
+    db_show_parser = db_subparsers.add_parser(
+        "show",
+        help="Show details for a specific job",
+    )
+    db_show_parser.add_argument(
+        "job_id",
+        type=str,
+        help="Canonical job ID to show",
+    )
+    db_show_parser.add_argument(
+        "--db-path",
+        type=str,
+        default=None,
+        help="Override the default database path",
+    )
+
+    # db import
+    db_import_parser = db_subparsers.add_parser(
+        "import",
+        help="Import a job description file into persistent storage",
+    )
+    db_import_parser.add_argument(
+        "job_file",
+        type=str,
+        help="Path to the job description file",
+    )
+    db_import_parser.add_argument(
+        "--source-id",
+        type=str,
+        default="file_import",
+        help="Source identifier for this import",
+    )
+    db_import_parser.add_argument(
+        "--external-id",
+        type=str,
+        default=None,
+        dest="external_posting_id",
+        help="External posting ID from the source",
+    )
+    db_import_parser.add_argument(
+        "--requisition-id",
+        type=str,
+        default=None,
+        help="Employer requisition ID",
+    )
+    db_import_parser.add_argument(
+        "--app-url",
+        type=str,
+        default=None,
+        help="Employer application URL",
+    )
+    db_import_parser.add_argument(
+        "--db-path",
+        type=str,
+        default=None,
+        help="Override the default database path",
     )

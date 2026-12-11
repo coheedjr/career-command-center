@@ -223,8 +223,8 @@ class TestDataDirectoryInitialization:
             custom_content = "# Custom data\nname: \"My Name\"\n"
             profile_file.write_text(custom_content)
 
-            # Re-initialize WITH overwrite
-            initialize_data_dir(data_dir=target, overwrite=True)
+            # Re-initialize WITH overwrite (and confirm to allow profile overwrite)
+            initialize_data_dir(data_dir=target, overwrite=True, confirm=True)
 
             # Should be replaced with template
             content = profile_file.read_text()
