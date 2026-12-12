@@ -97,6 +97,16 @@
 
 **Exit criteria:** Measurable improvement in interviews per hour of user effort and offer conversion rates, with tracked model reliability above target thresholds.
 
+## Milestone 2.3 Defect Fixes
+
+Production defects identified and resolved during M2.3 deliverable completion:
+
+| Defect | Root Cause | Fix |
+|---|---|---|
+| Duplicate decisions on identical runs | Fingerprint comparison path did not include policy version; compensation JSON normalization subtle mismatch between reuse check and evaluation pass | Added `_EVALUATION_POLICY_VERSION` to fingerprint inputs; explicit compensation JSON normalization (parse + sorted-keys re-serialize) in both paths |
+| Evaluation artifacts not persisted | Only disposition/priority/reasons/flags stored; full stage1 + stage2 results discarded after each run | Added `evaluation_json` column (schema v3 migration); screening pipeline stores stage1 requirements, stage2 assessments, compensation fit, and location fit alongside the decision |
+| No policy version invalidation | Decisions under previous policy logic were incorrectly reused after policy changes | Policy version hash embedded in fingerprint; bump `_EVALUATION_POLICY_VERSION` to force re-evaluation |
+
 ---
 
 ## Deferred Features

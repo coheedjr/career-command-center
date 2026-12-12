@@ -63,6 +63,7 @@ Submission adapters operate within employer platform constraints:
 - **Explicit user authorization:** Each submission requires explicit Gate 2 approval before execution.
 - **Legal declarations:** Adapters never auto-accept legal attestations, consent statements or declarations on behalf of the user.
 - **Duplicate prevention:** Submission records include deduplication checks to prevent accidental duplicate applications.
+- **Evaluation reuse integrity:** Evaluation fingerprints (SHA-256 of material inputs + policy version) prevent duplicate evaluations on re-runs. Policy version bumps invalidate stale decisions, ensuring evaluations always reflect current logic.
 
 ### 5.4 Rate Limiting
 

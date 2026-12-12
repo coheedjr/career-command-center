@@ -66,7 +66,7 @@ def match_qualifications(
             prompt=user_prompt,
             system_prompt=STAGE_2_MATCHING_SYSTEM_PROMPT,
             temperature=temperature,
-            max_tokens=8192,
+            max_tokens=32768,
         )
     except Exception as exc:
         logger.error("Stage 2 matching failed: %s", exc)

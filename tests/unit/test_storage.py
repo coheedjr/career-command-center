@@ -63,11 +63,11 @@ class TestDatabaseInitialization:
         engine = _make_engine(tmp_path)
         result1 = engine.initialize()
         assert result1["initialized"] is True
-        assert result1["version"] == 2
+        assert result1["version"] == 3
 
         result2 = engine.initialize()
         assert result2["initialized"] is False  # Second init = no-op
-        assert result2["version"] == 2
+        assert result2["version"] == 3
 
     def test_02_data_survives_close_reopen(self, tmp_path: Path) -> None:
         """Test 2: Data survives closing and reopening the database."""
@@ -771,7 +771,7 @@ class TestDatabaseStatus:
 
         status = engine.get_status()
         assert status["exists"] is True
-        assert status["schema_version"] == 2
+        assert status["schema_version"] == 3
         assert status["job_count"] == 0
         assert status["source_count"] == 0
         assert status["decision_count"] == 0

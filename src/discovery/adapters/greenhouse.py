@@ -44,6 +44,7 @@ import html
 import logging
 import re
 import time
+from html.parser import HTMLParser
 from typing import Any
 
 import httpx
@@ -380,7 +381,8 @@ class GreenhouseAdapter(DiscoverySource):
 
         # Decode HTML to plain text for the description.
         # The API may return double-escaped HTML entities
-        # (e.g. &amp;lt;p&amp;gt;). We unescape once, then strip tags.
+        # (e.g. &amp;lt;p&amp;gt;). We unescape twice, then parse
+        # the HTML to preserve structure.
         raw_html = raw.get("content") or ""
         description_text = self._decode_html(raw_html)
 
@@ -464,14 +466,24 @@ class GreenhouseAdapter(DiscoverySource):
         """Safely decode HTML from a Greenhouse job posting.
 
         Handles double-escaped HTML entities (e.g. &amp;lt;p&amp;gt;)
-        by unescaping twice, then strips HTML tags and collapses
-        whitespace.
+        by unescaping twice, then uses the standard-library HTMLParser
+        to preserve meaningful structure:
+
+        - Paragraph boundaries (<p>, <br>)
+        - Section headings (<h1>–<h6>)
+        - List items (<li>)
+        - Line breaks (<br/>)
+        - HTML entities (decoded via html.unescape)
+        - Script/style content removed (not rendered)
+        - Escaped and double-escaped HTML supported
+
+        No embedded content is executed.
 
         Args:
             html_text: Raw HTML string from the Greenhouse API.
 
         Returns:
-            Plain text description.
+            Plain text with structure preserved.
         """
         if not html_text:
             return ""
@@ -480,10 +492,119 @@ class GreenhouseAdapter(DiscoverySource):
         text = html.unescape(html_text)
         text = html.unescape(text)
 
-        # Strip HTML tags — use regex for simplicity (no new dependency)
-        text = re.sub(r"<[^>]+>", " ", text)
+        # Use HTMLParser to preserve meaningful structure
+        parser = _GreenhouseHTMLParser()
+        parser.feed(text)
+        return parser.get_text()
 
-        # Collapse whitespace
-        text = re.sub(r"\s+", " ", text).strip()
 
-        return text
+class _GreenhouseHTMLParser(HTMLParser):
+    """HTML parser that preserves paragraph, heading, and list structure."""
+
+    # Block-level elements that produce paragraph breaks
+    _BLOCK_ELEMENTS = frozenset({
+        "p", "h1", "h2", "h3", "h4", "h5", "h6",
+        "div", "section", "article", "header", "footer",
+        "blockquote", "pre", "table", "ul", "ol", "dl",
+    })
+
+    # Elements whose content should be stripped entirely
+    _SKIP_ELEMENTS = frozenset({"script", "style", "head"})
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._output: list[str] = []  # Cumulative cleaned lines
+        self._pending: list[str] = []  # Raw parts for current block
+        self._skip_depth: int = 0
+        self._in_list_item: bool = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag_lower = tag.lower()
+
+        # Skip script/style content entirely
+        if tag_lower in self._SKIP_ELEMENTS:
+            self._skip_depth += 1
+            return
+
+        if self._skip_depth > 0:
+            return
+
+        # Block elements produce paragraph breaks
+        if tag_lower in self._BLOCK_ELEMENTS:
+            self._flush_block()
+            if tag_lower in ("h1", "h2", "h3", "h4", "h5", "h6"):
+                self._pending.append("\n")  # Heading already has break
+            elif tag_lower == "p":
+                self._pending.append("\n\n")
+            elif tag_lower in ("ul", "ol"):
+                self._pending.append("\n")
+
+        # Line breaks
+        if tag_lower == "br":
+            self._pending.append(" ")
+
+        # List items
+        if tag_lower == "li":
+            self._in_list_item = True
+            self._pending.append("- ")
+
+    def handle_endtag(self, tag: str) -> None:
+        tag_lower = tag.lower()
+
+        # Exit skip mode
+        if tag_lower in self._SKIP_ELEMENTS:
+            if self._skip_depth > 0:
+                self._skip_depth -= 1
+            return
+
+        if self._skip_depth > 0:
+            return
+
+        # Close list items
+        if tag_lower == "li" and self._in_list_item:
+            self._in_list_item = False
+            self._pending.append("\n")
+
+        # Close block elements
+        if tag_lower in self._BLOCK_ELEMENTS:
+            self._flush_block()
+
+    def handle_data(self, data: str) -> None:
+        if self._skip_depth > 0:
+            return
+        self._pending.append(data)
+
+    def handle_entityref(self, name: str) -> None:
+        if self._skip_depth > 0:
+            return
+        decoded = html.unescape(f"&{name};")
+        self._pending.append(decoded)
+
+    def handle_charref(self, name: str) -> None:
+        if self._skip_depth > 0:
+            return
+        prefix = "&#x" if name.startswith("x") else "&#"
+        decoded = html.unescape(prefix + name + ";")
+        self._pending.append(decoded)
+
+    def _flush_block(self) -> None:
+        """Collapse the pending parts into a cleaned line and append to output."""
+        if not self._pending:
+            return
+        # Join all accumulated parts
+        text = "".join(self._pending)
+        # Collapse excessive whitespace while preserving line breaks
+        lines = text.split("\n")
+        cleaned_lines: list[str] = []
+        for line in lines:
+            line = re.sub(r" {2,}", " ", line)
+            line = line.strip()
+            if line:
+                cleaned_lines.append(line)
+        self._output.extend(cleaned_lines)
+        self._pending = []
+
+    def get_text(self) -> str:
+        """Return the final normalized text."""
+        self._flush_block()
+        return "\n".join(self._output).strip()

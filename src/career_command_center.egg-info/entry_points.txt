@@ -1,0 +1,2 @@
+[console_scripts]
+ccc = src.main:cli

@@ -27,7 +27,7 @@ def extract_requirements(
     job: JobDescription,
     client: InferenceClient,
     temperature: float = 0.2,
-) -> Stage1ExtractionResult:
+) -> tuple[Stage1ExtractionResult, dict[str, Any]]:
     """Extract structured requirements from a job description.
 
     This is Stage 1 of the two-stage inference pipeline.
@@ -39,7 +39,9 @@ def extract_requirements(
         temperature: Sampling temperature for generation.
 
     Returns:
-        Validated Stage1ExtractionResult.
+        Tuple of (Validated Stage1ExtractionResult, raw response dict).
+        The raw response dict may contain additional fields such as
+        compensation that are not part of the validated model.
 
     Raises:
         ValidationErrors: If the LLM response fails schema validation.
@@ -65,10 +67,13 @@ def extract_requirements(
     # Validate the response
     validated = validate_stage1_response(response)
 
-    return Stage1ExtractionResult(
-        title=response.get("title", job.title),
-        company=response.get("company", job.company),
-        location=response.get("location"),
-        work_arrangement=response.get("work_arrangement"),
-        requirements=validated,
+    return (
+        Stage1ExtractionResult(
+            title=response.get("title", job.title),
+            company=response.get("company", job.company),
+            location=response.get("location"),
+            work_arrangement=response.get("work_arrangement"),
+            requirements=validated,
+        ),
+        response,
     )

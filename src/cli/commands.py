@@ -544,6 +544,145 @@ def _handle_discover(args: argparse.Namespace) -> int:
     return 0
 
 
+# ── Screen subcommands ─────────────────────────────────────────────────
+
+
+def _handle_screen(args: argparse.Namespace) -> int:
+    """Run the screening workflow."""
+    from src.config import Settings
+    from src.evaluation.screening import screen_jobs
+
+    limit = getattr(args, "limit", None)
+    dry_run = getattr(args, "dry_run", False)
+    force = getattr(args, "force", False)
+    job_id = getattr(args, "job", None)
+    db_path = getattr(args, "db_path", None)
+    api_url = getattr(args, "api_url", None)
+
+    if dry_run:
+        print("[ccc screen] Screening (dry-run mode)...")
+    else:
+        print("[ccc screen] Starting screening...")
+
+        # Instantiate configured settings (same as legacy evaluation pipeline)
+        # This loads local endpoint, model, timeouts, and budget from env vars.
+        try:
+            settings = Settings.from_env()
+            if api_url is not None:
+                from src.config import _is_approved_endpoint
+                if not _is_approved_endpoint(api_url):
+                    print(
+                        f"[ccc screen] Error: API URL not approved: {api_url}. "
+                        f"Only local endpoints (127.0.0.1, localhost, "
+                        f"192.168.x.x, 10.x.x.x) are permitted.",
+                        file=sys.stderr,
+                    )
+                    return 1
+                settings = Settings(
+                    inference_base_url=api_url,
+                    inference_timeout=settings.inference_timeout,
+                    inference_model=settings.inference_model,
+                    mandatory_weight=settings.mandatory_weight,
+                    preferred_weight=settings.preferred_weight,
+                    max_retry_attempts=settings.max_retry_attempts,
+                )
+        except ValueError as exc:
+            print(
+                f"[ccc screen] Configuration error: {exc}",
+                file=sys.stderr,
+            )
+            return 1
+
+    try:
+        summary, results = screen_jobs(
+            settings=settings if not dry_run else None,
+            db_path=Path(db_path).resolve() if db_path else None,
+            limit=limit,
+            dry_run=dry_run,
+            force=force,
+            job_id=job_id,
+        )
+    except ValueError as exc:
+        print(f"[ccc screen] Error: {exc}", file=sys.stderr)
+        return 1
+
+    print()
+    print("[ccc screen] Summary:")
+    for line in summary.to_output_lines():
+        print(line)
+
+    if not dry_run and results:
+        print()
+        print("  Per-job results:")
+        for r in results:
+            status = r.processing_status or "UNKNOWN"
+            disp = r.disposition or "—"
+            print(
+                f"    {r.canonical_job_id}: {r.title} — "
+                f"relevance={r.relevance.classification}, "
+                f"completeness={r.completeness.status}, "
+                f"status={status}, disposition={disp}"
+            )
+
+    # Defect 4: report evaluation failures as non-zero exit
+    if not dry_run and summary.evaluations_failed > 0:
+        return 1
+
+    return 0
+
+
+def _handle_opportunities(args: argparse.Namespace) -> int:
+    """List opportunities with latest decisions."""
+    from src.evaluation.screening import list_opportunities
+
+    disposition = getattr(args, "disposition", None)
+    limit = getattr(args, "limit", None)
+    db_path = getattr(args, "db_path", None)
+
+    print("[ccc opportunities] Loading opportunity queue...")
+
+    try:
+        items = list_opportunities(
+            db_path=Path(db_path).resolve() if db_path else None,
+            disposition=disposition,
+            limit=limit,
+        )
+    except Exception as exc:
+        print(f"[ccc opportunities] Error: {exc}", file=sys.stderr)
+        return 1
+
+    if not items:
+        print("[ccc opportunities] No opportunities found.")
+        return 0
+
+    print("[ccc opportunities] Opportunity Queue:")
+    print(
+        f"  {'Job ID':<45} {'Title':<35} {'Disposition':<12} "
+        f"{'Priority':<12} {'Status':<22} {'Applied'}"
+    )
+    print("  " + "-" * 135)
+
+    for item in items:
+        job_id = (
+            item.canonical_job_id[:42] + "..."
+            if len(item.canonical_job_id) > 45
+            else item.canonical_job_id
+        )
+        title = (
+            item.title[:32] + "..."
+            if len(item.title) > 35
+            else item.title
+        )
+        applied = "Yes" if item.previously_applied else "No"
+        print(
+            f"  {job_id:<45} {title:<35} {item.disposition:<12} "
+            f"{item.priority:<12} {item.processing_status or 'NEEDS_EVAL':<22} "
+            f"{applied}"
+        )
+
+    return 0
+
+
 def _print_readiness_summary(
     info_lines: list[str],
     warnings: list[str],
@@ -570,7 +709,7 @@ def _print_readiness_summary(
 
 
 def register_subcommands(parser: argparse.ArgumentParser) -> None:
-    """Register init, validate, info, and db subcommands.
+    """Register init, validate, info, db, screen, and opportunities subcommands.
 
     Args:
         parser: The root argument parser.
@@ -578,6 +717,72 @@ def register_subcommands(parser: argparse.ArgumentParser) -> None:
     subparsers = parser.add_subparsers(
         dest="command",
         description="Available commands",
+    )
+
+    # screen subcommand
+    screen_parser = subparsers.add_parser(
+        "screen",
+        help="Run preliminary relevance screening and optional evaluation",
+    )
+    screen_parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Maximum evaluation attempts (not relevance screening count)",
+    )
+    screen_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=False,
+        help="Preview relevance and evaluation ordering without inference or writes",
+    )
+    screen_parser.add_argument(
+        "--force",
+        action="store_true",
+        default=False,
+        help="Force re-evaluation of all previously evaluated jobs",
+    )
+    screen_parser.add_argument(
+        "--job",
+        type=str,
+        default=None,
+        help="Screen a specific job by canonical ID",
+    )
+    screen_parser.add_argument(
+        "--db-path",
+        type=str,
+        default=None,
+        help="Override the default database path",
+    )
+    screen_parser.add_argument(
+        "--api-url",
+        type=str,
+        default=None,
+        help="Override inference API base URL (defaults to CCC_INFERENCE_BASE_URL)",
+    )
+
+    # opportunities subcommand
+    opp_parser = subparsers.add_parser(
+        "opportunities",
+        help="List stored opportunities with latest evaluations",
+    )
+    opp_parser.add_argument(
+        "--disposition",
+        type=str,
+        default=None,
+        help="Filter by disposition (PURSUE/REVIEW/EXCLUDE)",
+    )
+    opp_parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Maximum number of items to display",
+    )
+    opp_parser.add_argument(
+        "--db-path",
+        type=str,
+        default=None,
+        help="Override the default database path",
     )
 
     # init subcommand

@@ -35,6 +35,8 @@ from src.cli.commands import (
     _handle_db_show,
     _handle_db_import,
     _handle_discover,
+    _handle_screen,
+    _handle_opportunities,
     register_subcommands,
 )
 from src.inference.client import (
@@ -128,7 +130,7 @@ def _run_pipeline(
 
         with InferenceClient(settings) as client:
             print("[ccc] Stage 1: Extracting requirements...")
-            stage1_result = extract_requirements(job, client)
+            stage1_result, _raw_response = extract_requirements(job, client)
             print(
                 f"[ccc] Stage 1 complete: {len(stage1_result.requirements)} requirements"
             )
@@ -484,6 +486,10 @@ def main(argv: list[str] | None = None) -> int:
             return _handle_info(args)
         if args.command == "discover":
             return _handle_discover(args)
+        if args.command == "screen":
+            return _handle_screen(args)
+        if args.command == "opportunities":
+            return _handle_opportunities(args)
 
         # Dispatch to DB subcommands
         if args.command == "db":

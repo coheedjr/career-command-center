@@ -157,11 +157,11 @@ class TestDecisionAcceptance:
         assert decision.candidacy_priority in ("COMPETITIVE", "STRETCH", "STRONG")
 
     def test_03_unknown_mandatory(self) -> None:
-        """3: Unknown mandatory qualification -> REVIEW.
+        """3: Unknown mandatory qualification -> PURSUE.
 
-        When all mandatory qualifications are assessed and at least one
-        is UNKNOWN (not MET, not NOT_MET), the disposition moves to
-        REVIEW requiring human clarification.
+        Professional qualification uncertainty no longer triggers REVIEW.
+        Mandatory UNKNOWN assessments are preserved as informational.
+        With no mandatory MET, priority is LOW_RELEVANCE.
         """
         assessments = [
             {"id": "q1", "requirement_id": "r1", "name": "Mandatory 1",
@@ -176,12 +176,17 @@ class TestDecisionAcceptance:
             compensation=Compensation(minimum=140000, maximum=180000),
             min_salary=130000,
         )
-        assert decision.opportunity_disposition == "REVIEW"
-        # Multiple UNKNOWN mandatory -> UNASSESSED
-        assert decision.candidacy_priority == "UNASSESSED"
+        assert decision.opportunity_disposition == "PURSUE"
+        # No mandatory MET → LOW_RELEVANCE
+        assert decision.candidacy_priority == "LOW_RELEVANCE"
 
     def test_04_confirmed_unmet_mandatory(self) -> None:
-        """4: Confirmed unmet mandatory qualification -> EXCLUDE."""
+        """4: Confirmed unmet mandatory qualification -> PURSUE.
+
+        Professional qualification gaps do not independently cause EXCLUDE.
+        Unmet mandatory qualifications are tracked as informational gaps.
+        With 50 % mandatory MET (1 of 2), priority is STRETCH.
+        """
         assessments = [
             {"id": "q1", "requirement_id": "r1", "name": "Mandatory 1",
              "category": "mandatory", "status": "MET",
@@ -196,7 +201,9 @@ class TestDecisionAcceptance:
             compensation=Compensation(minimum=140000, maximum=180000),
             min_salary=130000,
         )
-        assert decision.opportunity_disposition == "EXCLUDE"
+        assert decision.opportunity_disposition == "PURSUE"
+        # 50 % mandatory MET → STRETCH
+        assert decision.candidacy_priority == "STRETCH"
 
     def test_05_undisclosed_compensation(self) -> None:
         """5: Undisclosed compensation -> PURSUE with clarification flag."""
@@ -317,7 +324,11 @@ class TestDecisionAcceptance:
         assert decision.opportunity_disposition == "EXCLUDE"
 
     def test_13_low_score_not_exclusionary(self) -> None:
-        """13: Low numerical alignment does not independently cause exclusion."""
+        """13: Low numerical alignment does not independently cause exclusion.
+
+        All mandatory MET → no exclusion. With no preferred MET,
+        priority is COMPETITIVE (all mandatory met, comp acceptable).
+        """
         assessments = [
             {"id": "q1", "requirement_id": "r1", "name": "Mandatory 1",
              "category": "mandatory", "status": "MET",
@@ -337,11 +348,17 @@ class TestDecisionAcceptance:
             compensation=Compensation(minimum=140000, maximum=180000),
             min_salary=130000,
         )
-        # All mandatory MET → PURSUE despite low alignment
+        # All mandatory MET → PURSUE
         assert decision.opportunity_disposition == "PURSUE"
+        # All mandatory MET, 0/3 preferred MET → COMPETITIVE
+        assert decision.candidacy_priority == "COMPETITIVE"
 
     def test_14_incomplete_qualification_assessment(self) -> None:
-        """14: Incomplete qualification assessment -> REVIEW."""
+        """14: Incomplete qualification assessment -> PURSUE.
+
+        Unknown mandatory qualifications no longer trigger REVIEW.
+        One mandatory UNKNOWN with no MET → LOW_RELEVANCE priority.
+        """
         assessments = [
             {"id": "q1", "requirement_id": "r1", "name": "Mandatory 1",
              "category": "mandatory", "status": "UNKNOWN",
@@ -351,11 +368,9 @@ class TestDecisionAcceptance:
             assessments,
             min_salary=130000,
         )
-        assert decision.opportunity_disposition == "REVIEW"
-        assert any(
-            r.code == "MANDATORY_UNKNOWN"
-            for r in decision.reasons
-        )
+        assert decision.opportunity_disposition == "PURSUE"
+        # 0/1 mandatory MET → LOW_RELEVANCE
+        assert decision.candidacy_priority == "LOW_RELEVANCE"
 
     def test_15_unknown_essential_credential(self) -> None:
         """15: Unknown essential credential -> REVIEW."""
@@ -384,7 +399,11 @@ class TestDecisionAcceptance:
         )
 
     def test_17_stretch_does_not_prevent_pursue(self) -> None:
-        """17: STRETCH priority does not prevent PURSUE."""
+        """17: STRETCH priority does not prevent PURSUE.
+
+        One mandatory MET → PURSUE with good comp → COMPETITIVE
+        (all mandatory met, no preferred, comp_max >= min * 1.1).
+        """
         assessments = _all_met_mandatory(1)
         decision = _make_decision(
             assessments,
@@ -392,8 +411,8 @@ class TestDecisionAcceptance:
             min_salary=130000,
         )
         assert decision.opportunity_disposition == "PURSUE"
-        # With only 1 mandatory MET and no preferred qualifications,
-        # and comp_max (180k) >= min (130k) * 1.1, the priority is STRETCH
+        # With 1 mandatory MET and no preferred qualifications,
+        # comp_max (180k) >= min (130k) * 1.1 → STRETCH
         assert decision.candidacy_priority == "STRETCH"
 
     def test_18_screening_does_not_grant_approval(self) -> None:
@@ -569,7 +588,11 @@ class TestDecisionEdgeCases:
         assert decision.opportunity_disposition == "EXCLUDE"
 
     def test_decision_preserves_existing_eligibility(self) -> None:
-        """Opportunity disposition is independent of eligibility status."""
+        """Opportunity disposition is independent of eligibility status.
+
+        Single NOT_MET mandatory → tracked as gap, not exclusion.
+        Disposition is PURSUE with reason codes preserved.
+        """
         assessments = [
             {"id": "q1", "requirement_id": "r1", "name": "Mandatory 1",
              "category": "mandatory", "status": "NOT_MET",
@@ -580,10 +603,13 @@ class TestDecisionEdgeCases:
             compensation=Compensation(minimum=140000, maximum=180000),
             min_salary=130000,
         )
-        # EXCLUDE disposition
-        assert decision.opportunity_disposition == "EXCLUDE"
-        # Reason codes present
+        # NOT_MET mandatory is informational only → PURSUE
+        assert decision.opportunity_disposition == "PURSUE"
+        # Reason codes preserved for the gap
         assert len(decision.reasons) > 0
+        assert any(
+            r.code == "MANDATORY_NOT_MET" for r in decision.reasons
+        )
 
     def test_pursue_has_reasons(self) -> None:
         """PURSUE disposition should still have reason codes for transparency.
@@ -603,3 +629,85 @@ class TestDecisionEdgeCases:
         # STRETCH with no preferred quals produces 0 reasons (no concerns)
         # The disposition is still valid — this is intentional
         assert decision.candidacy_priority == "STRETCH"
+
+    def test_mandatory_not_met_tracked_as_gap(self) -> None:
+        """NOT_MET mandatory qualifications are tracked as informational gaps
+        and do not cause EXCLUDE or REVIEW.
+
+        This is the core Milestone 2.3 policy change: professional
+        requirements inform candidacy competitiveness rather than
+        automatically determining eligibility.
+        """
+        assessments = [
+            {"id": "q1", "requirement_id": "r1", "name": "Python",
+             "category": "mandatory", "status": "MET",
+             "rationale": "Has experience", "sources": ["profile.experiences[0]"]},
+            {"id": "q2", "requirement_id": "r2", "name": "Kubernetes",
+             "category": "mandatory", "status": "NOT_MET",
+             "rationale": "No production K8s experience",
+             "sources": ["profile.experiences[0]"]},
+            {"id": "q3", "requirement_id": "r3", "name": "Docker",
+             "category": "mandatory", "status": "MET",
+             "rationale": "Used Docker locally", "sources": ["profile.experiences[1]"]},
+        ]
+        decision = _make_decision(
+            assessments,
+            compensation=Compensation(minimum=140000, maximum=180000),
+            min_salary=130000,
+        )
+        assert decision.opportunity_disposition == "PURSUE"
+        # 2/3 mandatory MET (67 %) → STRETCH (between 50 % and 75 %)
+        assert decision.candidacy_priority == "STRETCH"
+        # NOT_MET is tracked as a reason
+        assert any(
+            r.code == "MANDATORY_NOT_MET" for r in decision.reasons
+        )
+        # Not excluded or reviewed
+        assert "mandatory_qualification" in decision.clarification_flags
+
+    def test_all_unknown_mandatory_informative(self) -> None:
+        """All mandatory UNKNOWN → PURSUE with informational gaps only.
+
+        Professional qualification uncertainty does not trigger REVIEW.
+        """
+        assessments = [
+            {"id": "q1", "requirement_id": "r1", "name": "AWS",
+             "category": "mandatory", "status": "UNKNOWN",
+             "rationale": "No cloud experience in profile", "sources": []},
+            {"id": "q2", "requirement_id": "r2", "name": "Terraform",
+             "category": "mandatory", "status": "UNKNOWN",
+             "rationale": "No IaC experience in profile", "sources": []},
+        ]
+        decision = _make_decision(
+            assessments,
+            compensation=Compensation(minimum=140000, maximum=180000),
+            min_salary=130000,
+        )
+        assert decision.opportunity_disposition == "PURSUE"
+        # 0/3 mandatory MET → LOW_RELEVANCE
+        assert decision.candidacy_priority == "LOW_RELEVANCE"
+
+    def test_strong_with_preferred_met(self) -> None:
+        """All mandatory MET, 50 %+ preferred MET, good comp → STRONG."""
+        assessments = [
+            {"id": "q1", "requirement_id": "r1", "name": "Python",
+             "category": "mandatory", "status": "MET",
+             "rationale": "Has", "sources": ["profile.experiences[0]"]},
+            {"id": "q2", "requirement_id": "r2", "name": "SQL",
+             "category": "mandatory", "status": "MET",
+             "rationale": "Has", "sources": ["profile.experiences[0]"]},
+            {"id": "q3", "requirement_id": "r3", "name": "Airflow",
+             "category": "preferred", "status": "MET",
+             "rationale": "Has", "sources": ["profile.experiences[1]"]},
+            {"id": "q4", "requirement_id": "r4", "name": "Spark",
+             "category": "preferred", "status": "NOT_MET",
+             "rationale": "No", "sources": ["profile.experiences[0]"]},
+        ]
+        decision = _make_decision(
+            assessments,
+            compensation=Compensation(minimum=140000, maximum=180000),
+            min_salary=130000,
+        )
+        assert decision.opportunity_disposition == "PURSUE"
+        # All mandatory MET + 1/2 (50 %) preferred MET + good comp
+        assert decision.candidacy_priority == "STRONG"

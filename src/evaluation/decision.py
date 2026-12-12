@@ -1,22 +1,31 @@
-"""Deterministic opportunity decision engine (Milestone 1.3).
+"""Deterministic opportunity decision engine (Milestone 2.3).
 
 Consumes existing evaluation results and configured preferences.
 No additional LLM calls.
 
 Decision rules (in precedence order):
-1. Confirmed exclusions → EXCLUDE
-2. Unresolved mandatory constraints → REVIEW
+1. Confirmed hard-constraint exclusions → EXCLUDE
+2. Unresolved genuine constraints → REVIEW
 3. PURSUE when neither applies
+
+Professional qualification gaps do not independently cause EXCLUDE.
+Professional qualification uncertainty does not automatically cause REVIEW.
+
+Mandatory qualification assessments (MET, NOT_MET, UNKNOWN) are preserved
+and reported as useful explanatory information, but are not used as
+independent exclusion gates. Candidacy is assessed holistically using
+relevant experience, transferable skills, leadership scope, evidence
+strength, and the significance of gaps.
 
 All applicable reason codes and clarification flags are preserved.
 Excluded opportunities are NOT silently deleted.
 
-Candidacy priority:
-- STRONG: all mandatory MET, most preferred MET, comp in preferred range
-- COMPETITIVE: all mandatory MET, some preferred gaps, comp acceptable
-- STRETCH: all mandatory MET (or one UNKNOWN), strong comp signal
-- LOW_RELEVANCE: mandatory NOT_MET present or minimal alignment
-- UNASSESSED: insufficient information
+Candidacy priority (holistic, not mandatory-compliance-driven):
+- STRONG: all mandatory MET, ≥50 % preferred MET, comp acceptable
+- COMPETITIVE: ≥75 % mandatory MET (or best fit for role), comp acceptable
+- STRETCH: partial mandatory alignment or one UNKNOWN, comp acceptable
+- LOW_RELEVANCE: minimal mandatory alignment (<50 %) or very few matches
+- UNASSESSED: no mandatory assessments to evaluate
 """
 
 from __future__ import annotations
@@ -114,8 +123,8 @@ def evaluate_opportunity(
     # NOT_APPLICABLE is treated as satisfied — does not prevent PURSUE.
     # (Unevaluated credential constraint must not be represented as MET.)
 
-    # 1f. Confirmed unmet mandatory qualification
-    _check_unmet_mandatory(assessments, reasons, flags)
+    # 1f. Track unmet mandatory qualifications (informational only)
+    _track_unmet_mandatory(assessments, reasons, flags)
 
     # ── 2. Determine disposition (after checking all exclusions) ────
 
@@ -125,7 +134,6 @@ def evaluate_opportunity(
             ReasonCategory.DUPLICATE_APPLICATION,
             ReasonCategory.WORK_CONDITION,
             ReasonCategory.ESSENTIAL_CREDENTIAL,
-            ReasonCategory.MANDATORY_QUALIFICATION,
         )
         and r.code in (
             "COMP_BELOW_MINIMUM",
@@ -133,7 +141,6 @@ def evaluate_opportunity(
             "WORK_CONDITION_UNACCEPTABLE",
             "WORK_AUTHORIZATION_INCOMPATIBLE",
             "CREDENTIAL_MISSING",
-            "MANDATORY_NOT_MET",
         )
         for r in reasons
     )
@@ -254,12 +261,18 @@ def _check_compensation_minimum(
 
 # ── Helper: Unmet Mandatory Check ────────────────────────────────────
 
-def _check_unmet_mandatory(
+def _track_unmet_mandatory(
     assessments: list[dict],
     reasons: list[DecisionReason],
     flags: dict[str, bool],
-) -> None:
-    """Check for confirmed unmet mandatory qualifications."""
+) -> int:
+    """Track confirmed unmet mandatory qualifications as informational gaps.
+
+    Professional qualification gaps are preserved as useful explanatory
+    information but do not independently cause EXCLUDE.
+
+    Returns the count of NOT_MET mandatory qualifications.
+    """
     not_met = [
         a for a in assessments
         if a.get("category") == "mandatory"
@@ -269,11 +282,12 @@ def _check_unmet_mandatory(
         reasons.append(DecisionReason(
             category=ReasonCategory.MANDATORY_QUALIFICATION,
             code="MANDATORY_NOT_MET",
-            explanation=f"Confirmed unmet mandatory qualification: "
+            explanation=f"Confirmed gap in mandatory qualification: "
                         f"{a.get('name', 'Unknown')} — {a.get('rationale', '')}",
         ))
     if not_met:
         flags["mandatory_qualification"] = True
+    return len(not_met)
 
 
 # ── Helper: Review Conditions ────────────────────────────────────────
@@ -291,28 +305,15 @@ def _check_review_conditions(
     reasons: list[DecisionReason],
     flags: dict[str, bool],
 ) -> bool:
-    """Check unresolved conditions that trigger REVIEW.
+    """Check unresolved genuine-constraint conditions that trigger REVIEW.
+
+    Professional qualification uncertainty (mandatory UNKNOWN) no longer
+    automatically causes REVIEW. Only genuine hard-constraint uncertainties
+    trigger review.
 
     Returns True if any unresolved condition is found.
     """
     has_review = False
-
-    # Unknown mandatory qualification
-    unknown_mandatory = [
-        a for a in assessments
-        if a.get("category") == "mandatory"
-        and a.get("status") == "UNKNOWN"
-    ]
-    for a in unknown_mandatory:
-        reasons.append(DecisionReason(
-            category=ReasonCategory.MANDATORY_QUALIFICATION,
-            code="MANDATORY_UNKNOWN",
-            explanation=f"Mandatory qualification unknown: "
-                        f"{a.get('name', 'Unknown')} — "
-                        f"{a.get('rationale', 'Insufficient evidence')}",
-        ))
-        has_review = True
-        flags["mandatory_qualification"] = True
 
     # No mandatory qualifications assessed at all
     mandatory_statuses = [
@@ -463,8 +464,11 @@ def _determine_priority(
     compensation: Compensation | None,
     min_salary: int | None,
 ) -> str:
-    """Determine candidacy priority based on mandatory coverage and
-    preferred alignment.
+    """Determine holistic candidacy priority.
+
+    Uses relevant experience, transferable skills, leadership scope,
+    evidence strength, and the significance of gaps — not strict
+    mandatory qualification compliance.
 
     Priority must not independently cause automatic exclusion.
     """
@@ -477,7 +481,7 @@ def _determine_priority(
         if a.get("category") == "preferred"
     ]
 
-    # No assessments at all
+    # No mandatory assessments → cannot determine fit
     if not mandatory_statuses:
         return CandidacyPriority.UNASSESSED
 
@@ -485,23 +489,18 @@ def _determine_priority(
     mandatory_total = len(mandatory_statuses)
     mandatory_not_met = sum(1 for s in mandatory_statuses if s == "NOT_MET")
 
-    # Any NOT_MET mandatory → LOW_RELEVANCE
-    if mandatory_not_met > 0:
-        return CandidacyPriority.LOW_RELEVANCE
+    # Compensation fit check
+    comp_good = True
+    if compensation is not None and min_salary is not None:
+        comp_good = (
+            compensation.minimum is None
+            or compensation.minimum >= min_salary
+        )
 
-    # All mandatory assessed (no UNKNOWN, no NOT_MET)
+    # ── All mandatory MET ─────────────────────────────────────────
     if mandatory_met == mandatory_total and mandatory_total > 0:
-        # Check preferred alignment
         preferred_met = sum(1 for s in preferred_statuses if s == "MET")
         preferred_total = len(preferred_statuses)
-
-        # Compensation fit check
-        comp_good = True
-        if compensation is not None and min_salary is not None:
-            comp_good = (
-                compensation.minimum is None
-                or compensation.minimum >= min_salary
-            )
 
         if preferred_total > 0:
             preferred_ratio = preferred_met / preferred_total
@@ -519,10 +518,17 @@ def _determine_priority(
                     return CandidacyPriority.STRETCH
             return CandidacyPriority.COMPETITIVE
 
-    # Has UNKNOWN mandatory → STRETCH (one UNKNOWN is acceptable for stretch)
-    unknown_count = sum(1 for s in mandatory_statuses if s == "UNKNOWN")
-    if unknown_count <= 1:
-        return CandidacyPriority.STRETCH
+    # ── Partial mandatory alignment ───────────────────────────────
+    # NOT_MET and UNKNOWN are informational — assess the ratio of
+    # matches to total to determine how compelling the candidacy is.
 
-    # Multiple unknowns → UNASSESSED
-    return CandidacyPriority.UNASSESSED
+    # Very few mandatory met (less than half) → LOW_RELEVANCE
+    if mandatory_met < mandatory_total * 0.5:
+        return CandidacyPriority.LOW_RELEVANCE
+
+    # Some mandatory met (at least half) → COMPETITIVE or STRETCH
+    if mandatory_met >= mandatory_total * 0.75:
+        return CandidacyPriority.COMPETITIVE
+
+    # Partial mandatory met (between 50% and 75%) → STRETCH
+    return CandidacyPriority.STRETCH

@@ -149,7 +149,7 @@ def _capture_stage2_request(
     with patch("src.inference.client.httpx.Client", return_value=mock_client):
         with InferenceClient(s) as client:
             job = load_job_description(job_path)
-            stage1_result = extract_requirements(job, client)
+            stage1_result, _raw_response = extract_requirements(job, client)
             match_qualifications(profile_data, stage1_result, client)
 
     return captured["json"]  # type: ignore[return-value]
@@ -361,7 +361,7 @@ class TestStage2PromptConstruction:
         with patch("src.inference.client.httpx.Client", return_value=mock_client):
             with InferenceClient(s) as client:
                 job = load_job_description(sample_job_path)
-                stage1_result = extract_requirements(job, client)
+                stage1_result, _raw_response = extract_requirements(job, client)
                 match_qualifications(profile, stage1_result, client)
 
         user_content = captured["json"]["messages"][1]["content"]

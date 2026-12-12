@@ -77,9 +77,9 @@ src/
         └── (Phase 5) cover_letter.py  # Cover letter generator (deferred)
 ```
 
-## 3. Opportunity Assessment Model (V2.1)
+## 3. Opportunity Assessment Model (V2.3)
 
-V2.1 replaces the single alignment-score-driven pipeline with four independent assessment dimensions:
+V2.3 supersedes V2.1 with a holistic candidacy policy: professional qualifications inform competitiveness rather than determine eligibility.
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
@@ -92,9 +92,10 @@ V2.1 replaces the single alignment-score-driven pipeline with four independent a
 │   below minimum  │   UNKNOWN by      │ • Competitive             │
 │ • Location       │   mandatory       │ • Stretch                 │
 │   excluded       │   categories      │ • Low relevance           │
-│ • Undisclosed    │ • Evidence        │ • Driven by mandatory     │
-│   comp → UNKNOWN │   standards       │   coverage + preferred    │
-│                  │                   │     alignment + stretch   │
+│ • Undisclosed    │ • Evidence        │ • Driven by holistic fit  │
+│   comp → UNKNOWN │   standards       │   experience, skills,     │
+│                  │ • Gaps tracked    │   leadership, evidence    │
+│                  │   informatively   │   (not strict compliance) │
 ├──────────────────┴───────────────────┴───────────────────────────┤
 │ Application Workflow Status                                      │
 │ • In review queue                                                │
@@ -124,24 +125,27 @@ Evidence-based assessment. Requires sufficient evidence or human resolution.
 | Evidence State | Result |
 |---|---|
 | Confirmed MET (supported by profile evidence) | Requirement satisfied |
-| Confirmed NOT_MET (evidence of absence) | Prevents application approval |
-| UNKNOWN (insufficient evidence) | Retained in review queue; requires human resolution |
+| Confirmed NOT_MET (evidence of absence) | Informational gap — tracked but does not independently cause EXCLUDE |
+| UNKNOWN (insufficient evidence) | Informational — does not automatically trigger REVIEW |
 | Transferable / equivalent experience | May satisfy if supported by profile evidence |
 
-**Evidence standards:** Mandatory qualification assessment requires sufficient evidence or explicit human resolution. Unknown mandatory qualifications do not automatically fail — they enter a review queue.
+**Professional qualification gaps are preserved as useful explanatory information** but do not independently determine eligibility. The system assesses overall candidacy using relevant experience, transferable skills, leadership scope, evidence strength, and the significance of gaps.
+
+**Evidence standards:** Mandatory qualification assessment preserves MET, NOT_MET, and UNKNOWN statuses for transparency. Professional hiring expectations (years of experience, job titles, industry, management experience, technical skills, software experience, comparable education) inform candidacy competitiveness rather than determining eligibility.
 
 ### 3.3 Competitive Candidacy Priority
 
-Advisory classification. Driven by mandatory coverage, preferred alignment, and stretch opportunity inclusion.
+Advisory classification reflecting holistic candidacy strength — not strict mandatory qualification compliance.
 
 | Band | Criteria |
 |---|---|
-| Strong | All mandatory MET, most preferred MET, comp in preferred range |
-| Competitive | All mandatory MET, some preferred gaps, comp acceptable |
-| Stretch | All mandatory MET (or one UNKNOWN), few preferred gaps, strong comp signal |
-| Low relevance | Mandatory NOT_MET present (ineligible) or minimal alignment |
+| Strong | All mandatory MET, ≥50 % preferred MET, comp acceptable |
+| Competitive | ≥75 % mandatory MET (or best fit for role), comp acceptable |
+| Stretch | Partial mandatory alignment (50–75 % MET) or all MET with minimal preferred, comp acceptable |
+| Low relevance | <50 % mandatory MET or minimal alignment |
+| Unassessed | No mandatory assessments available |
 
-**Candidacy bands are advisory.** A Stretch opportunity may be more valuable than a Competitive one if compensation or career trajectory is better.
+**Candidibility bands are advisory.** A Stretch opportunity may be more valuable than a Competitive one if compensation or career trajectory is better. **Professional qualification gaps are factored into priority but do not independently cause EXCLUDE or REVIEW.**
 
 ### 3.4 Application Workflow Status
 
@@ -155,6 +159,50 @@ Operational state tracking. Driven by user actions and dual approval gates.
 | Gate 2 approved | User approved specific application contents for submission |
 | Submitted | Application submitted (manually or via adapter) |
 | Response | Employer has responded |
+
+## 3.5 Screening Pipeline and Evaluation Reuse (Milestone 2.3)
+
+The screening pipeline (`src/evaluation/screening.py`) orchestrates a two-pass workflow:
+
+**Pass 1 — Relevance assessment:** Each stored job is classified as HIGH_RELEVANCE, POTENTIAL_RELEVANCE, LOW_RELEVANCE, or UNASSESSED based on the job title, employer, description, and configured search preferences. No inference API calls are made.
+
+**Pass 2 — Evaluation:** HIGH_RELEVANCE jobs proceed through Stage 1 (requirement extraction), Stage 2 (qualification matching), scoring, and opportunity decision. POTENTIAL_RELEVANCE jobs are evaluated up to the configured `--limit`.
+
+### Evaluation Fingerprinting
+
+Each evaluation produces a deterministic SHA-256 fingerprint computed from:
+
+- Job title, employer, location, work arrangement
+- Job description text (case-normalized)
+- Compensation data (normalized JSON with sorted keys)
+- Candidate profile hash
+- Search preferences hash
+- **Evaluation policy version**
+
+The policy version (`_EVALUATION_POLICY_VERSION`) is embedded in the fingerprint so that changes to decision logic (e.g., qualification thresholds, compensation rules) automatically invalidate cached decisions and force re-evaluation.
+
+### Reuse Detection
+
+On re-runs, the screening pipeline:
+
+1. Loads the stored job data from the database
+2. Normalizes compensation JSON (parse + re-serialize with sorted keys) to match how the original fingerprint was computed
+3. Computes the current fingerprint and compares it against the stored decision's `evaluation_fingerprint`
+4. If identical, skips inference and retains the existing decision
+5. If different, re-evaluates and stores a new decision
+
+This prevents the production bug where identical runs created duplicate decisions.
+
+### Evaluation Artifact Persistence
+
+The `opportunity_decisions` table includes an `evaluation_json` column (added in schema v3 migration) that stores the complete evaluation artifacts alongside the decision:
+
+- **stage1**: Extracted title, company, location, work arrangement, and requirements list
+- **stage2**: Qualification assessments with status, rationale, and source references
+- **compensation**: Fit status and explanatory details
+- **location**: Fit status and explanatory details
+
+These artifacts enable downstream tools (screenshots, audit trails, debugging) to reconstruct the full assessment without recomputing or calling inference APIs.
 
 ## 4. Data Schemas
 

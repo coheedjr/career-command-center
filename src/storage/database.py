@@ -26,13 +26,13 @@ from typing import Any, Generator
 logger = logging.getLogger(__name__)
 
 # Current schema version
-_CURRENT_SCHEMA_VERSION = 2
+_CURRENT_SCHEMA_VERSION = 3
 
 
 # ── SQL Schema ────────────────────────────────────────────────────────
 
 CREATE_SCHEMA_SQL = """\
--- Schema version: 2
+-- Schema version: 3
 
 CREATE TABLE IF NOT EXISTS schema_version (
     version INTEGER PRIMARY KEY,
@@ -76,7 +76,8 @@ CREATE TABLE IF NOT EXISTS opportunity_decisions (
     candidacy_priority         TEXT NOT NULL,
     decision_json              TEXT NOT NULL DEFAULT '',
     reasons_json               TEXT,
-    clarification_flags        TEXT NOT NULL DEFAULT '{}'
+    clarification_flags        TEXT NOT NULL DEFAULT '{}',
+    evaluation_json            TEXT
 );
 
 CREATE TABLE IF NOT EXISTS application_records (
@@ -244,6 +245,19 @@ class StorageEngine:
                 # Column may already exist from a prior partial migration
                 logger.debug(
                     "content_fingerprint column may already exist"
+                )
+
+        # Migration from v2 to v3: add evaluation_json column for
+        # persisting full evaluation artifacts alongside decisions.
+        if from_version < 3:
+            try:
+                conn.execute(
+                    "ALTER TABLE opportunity_decisions "
+                    "ADD COLUMN evaluation_json TEXT"
+                )
+            except Exception:
+                logger.debug(
+                    "evaluation_json column may already exist"
                 )
 
         conn.execute(
@@ -546,6 +560,7 @@ class StorageEngine:
 
         Args:
             decision: Decision data (disposition, priority, reasons, flags).
+                May also include "evaluation_fingerprint" and "evaluation_json".
             canonical_job_id: Associated canonical job.
 
         Returns:
@@ -557,6 +572,7 @@ class StorageEngine:
         priority = decision.get("candidacy_priority", "UNASSESSED")
         reasons = decision.get("reasons", [])
         flags = decision.get("clarification_flags", {})
+        evaluation_json = decision.pop("evaluation_json", None)
 
         decision_id = f"dec-{uuid.uuid4().hex[:12]}"
         now = datetime.now(timezone.utc)
@@ -570,13 +586,15 @@ class StorageEngine:
                 """INSERT INTO opportunity_decisions
                    (decision_id, canonical_job_id, evaluation_timestamp,
                     opportunity_disposition, candidacy_priority,
-                    decision_json, reasons_json, clarification_flags)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    decision_json, reasons_json, clarification_flags,
+                    evaluation_json)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     decision_id, canonical_job_id,
                     now.isoformat(), disposition, priority,
                     json.dumps(decision), reasons_json,
                     json.dumps(flags),
+                    json.dumps(evaluation_json) if evaluation_json else None,
                 ),
             )
             conn.commit()
@@ -611,6 +629,11 @@ class StorageEngine:
                 )
                 record["clarification_flags"] = json.loads(
                     record["clarification_flags"] or "{}"
+                )
+                record["evaluation_json"] = (
+                    json.loads(record["evaluation_json"])
+                    if record.get("evaluation_json")
+                    else None
                 )
                 result.append(record)
             return result
@@ -873,12 +896,50 @@ class StorageEngine:
             )
 
             if existing_id:
-                # Rediscovery: update existing job's last_seen_at
-                conn.execute(
-                    "UPDATE canonical_jobs SET last_seen_at = ? "
-                    "WHERE canonical_id = ?",
-                    (now.isoformat(), existing_id),
-                )
+                # Rediscovery: update last_seen_at and enrich description
+                # if the incoming text provides better formatting.
+                existing_job = conn.execute(
+                    "SELECT original_posting_text, content_fingerprint "
+                    "FROM canonical_jobs WHERE canonical_id = ?",
+                    (existing_id,),
+                ).fetchone()
+
+                update_fields: list[str] = ["last_seen_at = ?"]
+                update_values: list[Any] = [now.isoformat()]
+
+                # Update original_posting_text if the new text has
+                # better formatting (more newlines) or is non-empty
+                # and the stored text is missing structure.
+                stored_text = existing_job["original_posting_text"] if existing_job else ""
+                if (
+                    original_posting_text
+                    and "\n" in original_posting_text
+                    and (
+                        not stored_text
+                        or "\n" not in stored_text
+                        or len(original_posting_text) > len(stored_text)
+                    )
+                ):
+                    update_fields.append("original_posting_text = ?")
+                    update_values.append(original_posting_text)
+
+                # Update content fingerprint if the new text differs
+                # (even semantically identical text with different
+                # formatting will produce a different fingerprint).
+                if content_fingerprint:
+                    stored_fp = existing_job["content_fingerprint"] if existing_job else None
+                    if stored_fp != content_fingerprint:
+                        update_fields.append("content_fingerprint = ?")
+                        update_values.append(content_fingerprint)
+
+                if update_fields:
+                    query = (
+                        f"UPDATE canonical_jobs SET "
+                        + ", ".join(update_fields)
+                        + " WHERE canonical_id = ?"
+                    )
+                    update_values.append(existing_id)
+                    conn.execute(query, update_values)
 
                 # Upsert source record (adds new source provenance
                 # without creating duplicates for same source+external_id)
