@@ -14,3 +14,12 @@ credentials/
 *.sqlite
 *.pem
 *.key
+
+# Generated Python packaging metadata
+*.egg-info/
+
+# Generated local reports
+/reports/
+
+# Unintended SQLite test artifact
+/:memory:
